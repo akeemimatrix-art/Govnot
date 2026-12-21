@@ -14,9 +14,6 @@ const config = {
   supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || '',
   supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
 };
-await writeFile(
-  path.join(distDir, 'config.js'),
-  \`window.GOVSIGNAL_CONFIG = \${JSON.stringify(config)};\\n\`,
-  'utf8',
-);
+const configJs = 'window.GOVSIGNAL_CONFIG = ' + JSON.stringify(config) + ';\\n';
+await writeFile(path.join(distDir, 'config.js'), configJs, 'utf8');
 console.log('GovSignal static dashboard built into dist/.');
