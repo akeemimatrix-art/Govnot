@@ -28,6 +28,10 @@ See .env.example and the workflows under .github/workflows/. Configure secrets i
 
 For Vercel, import this repository and set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY as environment variables. The build writes public dashboard configuration to dist/config.js.
 
+## Notifications
+
+Telegram is optional. For push notifications without creating a bot, configure the `NTFY_TOPIC` GitHub Actions secret. See `NOTIFICATIONS.md` for phone setup. The topic name is an unguessable channel address: anyone who knows it can subscribe, so alerts contain only public-source headlines and links. Do not post the topic in the public repository.
+
 ## Supabase
 
 The app uses source_registry, intelligence_items, macro_observations, and collector_runs. Run supabase/schema.sql only when creating a fresh database. The GovSignal Supabase project has already been provisioned separately and its source registry seeded. Do not run the schema against unrelated projects.
