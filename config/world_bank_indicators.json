@@ -1,0 +1,7 @@
+[
+  {"code": "NY.GDP.MKTP.CD", "name": "GDP (current US$)", "category": "Growth"},
+  {"code": "NY.GDP.MKTP.KD.ZG", "name": "GDP growth (annual %)", "category": "Growth"},
+  {"code": "FP.CPI.TOTL.ZG", "name": "Inflation, consumer prices (annual %)", "category": "Inflation"},
+  {"code": "NE.EXP.GNFS.ZS", "name": "Exports of goods and services (% of GDP)", "category": "Trade"},
+  {"code": "NY.GDP.MKTP.PP.CD", "name": "GDP, PPP (current international $)", "category": "Growth"}
+]
