@@ -188,12 +188,30 @@ def main() -> int:
                 row = {"source_id": source["id"], "canonical_url": article.url, "external_id": article.external_id, "title": article.title, "summary": article.summary, "published_at": article.published_at.isoformat(), "country": result["country"], "country_code": source.get("country_code"), "agency": source.get("agency"), "acronym": source.get("acronym"), **{k: result[k] for k in ("sector","product_type","event_type","decision_status","impact_score","sentiment","why_it_matters","assets_affected","companies","tickers","ai_confidence","is_investment_relevant")}, "analysis_status": "complete", "content_hash": hashlib.sha256((article.title + article.url + article.summary).encode()).hexdigest()}
                 db.table("intelligence_items").insert(row).execute()
                 stats["items_inserted"] += 1
-                if result["is_investment_relevant"] and result["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")) and os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"):
+                if result["is_investment_relevant"] and result["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
                     message = f"GovSignal ALERT {result['impact_score']}/10\n{article.title}\n{source['name']}\n{result['event_type']} · {result['sentiment']}\n{result['why_it_matters']}\n{article.url}\nResearch signal only; not investment advice."
-                    sent = requests.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage", json={"chat_id":os.environ["TELEGRAM_CHAT_ID"],"text":message}, timeout=20)
-                    sent.raise_for_status()
-                    db.table("intelligence_items").update({"telegram_alerted_at":utc_now().isoformat()}).eq("canonical_url",article.url).execute()
-                    stats["alerts_sent"] += 1
+                    channels_sent = []
+                    ntfy_topic = os.getenv("NTFY_TOPIC", "").strip()
+                    if ntfy_topic:
+                        sent = requests.post(
+                            f"https://ntfy.sh/{ntfy_topic}",
+                            data=message.encode("utf-8"),
+                            headers={"Title": "GovSignal high-impact signal", "Priority": "high", "Tags": "signal"},
+                            timeout=20,
+                        )
+                        sent.raise_for_status()
+                        channels_sent.append("ntfy")
+                    if os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"):
+                        sent = requests.post(
+                            f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage",
+                            json={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": message},
+                            timeout=20,
+                        )
+                        sent.raise_for_status()
+                        channels_sent.append("telegram")
+                    if channels_sent:
+                        db.table("intelligence_items").update({"notification_sent_at": utc_now().isoformat()}).eq("canonical_url", article.url).execute()
+                        stats["alerts_sent"] += 1
             LOG.info("Checked %s", source["id"])
         except Exception as exc:
             LOG.exception("Source failed: %s", source["id"])
