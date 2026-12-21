@@ -1,31 +1,33 @@
-name: Bootstrap GovSignal source
+name: Install GovSignal source archive
 
 on:
   push:
     branches: [main]
     paths:
-      - 'bootstrap/READY'
+      - 'GovSignal-Source.zip'
 
 permissions:
   contents: write
 
 jobs:
-  expand-source:
+  install-source:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Expand project files and commit them
+      - name: Expand source and verify it
         shell: bash
         run: |
           set -euo pipefail
-          cat bootstrap/part-* | base64 --decode > /tmp/govsignal-source.tar.xz
-          tar -tJf /tmp/govsignal-source.tar.xz >/dev/null
-          tar -xJf /tmp/govsignal-source.tar.xz -C .
+          unzip -q GovSignal-Source.zip -d .
+          rm -f GovSignal-Source.zip
           rm -rf bootstrap
+          python -m compileall -q collector.py macro_collector.py govsignal_utils.py
+          PYTHONPATH=. python -m unittest discover -s tests -v
+          npm run build
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Add GovSignal application source"
+          git commit -m "Install GovSignal application source"
           git push
