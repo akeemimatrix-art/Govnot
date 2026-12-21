@@ -1,0 +1,12 @@
+{
+  "name": "govsignal-dashboard",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Static mobile-first dashboard for GovSignal",
+  "scripts": {
+    "build": "node scripts/build-web.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
