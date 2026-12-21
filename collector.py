@@ -1,30 +1,58 @@
 #!/usr/bin/env python3
-"""Collect recent official regulator publications, score them with Gemini, store in Supabase."""
+"""Collect official regulator publications, analyse them, store them, and alert."""
 from __future__ import annotations
 
 import argparse
 import calendar
 import hashlib
+import html
 import json
 import logging
 import os
+import re
+import sys
+import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import feedparser
 import requests
 from bs4 import BeautifulSoup
 from google import genai
 from google.genai import types
-from supabase import create_client
+from supabase import Client, create_client
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime, utc_now
 
 ROOT = Path(__file__).resolve().parent
-SOURCES = json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
+SOURCES_PATH = ROOT / "config" / "sources.json"
+UTC = timezone.utc
 LOG = logging.getLogger("govsignal")
+USER_AGENT = "GovSignal/0.1 (+https://github.com/akeemimatrix-art/govsignal; official-source research collector)"
+
+AI_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "country": {"type": "STRING"},
+        "sector": {"type": "STRING"},
+        "product_type": {"type": "STRING"},
+        "event_type": {"type": "STRING", "enum": ["approval", "clearance", "authorization", "rejection", "complete_response_letter", "recall", "safety_warning", "withdrawal", "suspension", "regulatory_change", "consultation", "funding", "macro_policy", "other"]},
+        "decision_status": {"type": "STRING", "enum": ["approved", "cleared", "authorized", "rejected", "not_approved", "under_review", "recalled", "suspended", "withdrawn", "proposed", "not_applicable", "unclear"]},
+        "impact_score": {"type": "INTEGER", "minimum": 1, "maximum": 10},
+        "sentiment": {"type": "STRING", "enum": ["Bullish", "Bearish", "Neutral"]},
+        "why_it_matters": {"type": "STRING"},
+        "assets_affected": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 8},
+        "companies": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 8},
+        "tickers": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 8},
+        "is_investment_relevant": {"type": "BOOLEAN"},
+        "confidence": {"type": "NUMBER", "minimum": 0, "maximum": 1}
+    },
+    "required": ["country", "sector", "product_type", "event_type", "decision_status", "impact_score", "sentiment", "why_it_matters", "assets_affected", "companies", "tickers", "is_investment_relevant", "confidence"]
+}
 
 @dataclass
 class Article:
@@ -33,197 +61,503 @@ class Article:
     url: str
     published_at: datetime | None
     summary: str = ""
+    body_text: str = ""
     external_id: str | None = None
+    raw_metadata: dict[str, Any] | None = None
 
-def session() -> requests.Session:
-    s = requests.Session()
-    s.headers["User-Agent"] = "GovSignal/0.1 official-source research collector"
-    return s
 
-def fetch_source(source: dict[str, Any], http: requests.Session, since: date) -> list[Article]:
-    adapter = source.get("adapter")
+def fetch_article_text(url: str, allowed_domains: list[str], session: requests.Session) -> str:
+    if not allowed_url(url, allowed_domains):
+        return ""
+    try:
+        response = session.get(url, timeout=(8, 20), headers={"Accept": "text/html"}, stream=True)
+        response.raise_for_status()
+        chunks: list[bytes] = []
+        size = 0
+        for chunk in response.iter_content(32_768):
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > 1_000_000:
+                break
+            chunks.append(chunk)
+        content = b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
+        soup = BeautifulSoup(content, "html.parser")
+        for node in soup(["script", "style", "nav", "footer", "header", "noscript", "form"]):
+            node.decompose()
+        article = soup.find("article") or soup.find("main") or soup.body or soup
+        text = " ".join(article.get_text(" ", strip=True).split())
+        return text[:12_000]
+    except requests.RequestException as exc:
+        LOG.warning("Could not fetch article text %s: %s", url, exc)
+        return ""
+
+
+def http_session() -> requests.Session:
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json, application/atom+xml, application/rss+xml, application/xml, text/xml, */*"})
+    return session
+
+
+def fetch_rss(source: dict[str, Any], session: requests.Session) -> list[Article]:
+    response = session.get(source["source_url"], timeout=(10, 30))
+    response.raise_for_status()
+    parsed = feedparser.parse(response.content)
+    articles: list[Article] = []
     domains = source.get("allowed_domains", [])
-    url = source["source_url"]
+    for entry in parsed.entries:
+        url = str(entry.get("link") or "").strip()
+        if not url or not allowed_url(url, domains):
+            continue
+        published = None
+        if entry.get("published_parsed"):
+            published = datetime.fromtimestamp(calendar.timegm(entry.published_parsed), tz=UTC)
+        elif entry.get("updated_parsed"):
+            published = datetime.fromtimestamp(calendar.timegm(entry.updated_parsed), tz=UTC)
+        else:
+            published = parse_datetime(entry.get("published") or entry.get("updated"))
+        summary_html = str(entry.get("summary") or entry.get("description") or "")
+        summary = BeautifulSoup(summary_html, "html.parser").get_text(" ", strip=True)[:5_000]
+        articles.append(Article(
+            source=source,
+            title=str(entry.get("title") or "Untitled official publication").strip()[:500],
+            url=url,
+            published_at=published,
+            summary=summary,
+            external_id=str(entry.get("id") or entry.get("guid") or "") or None,
+            raw_metadata={"feed_id": entry.get("id"), "tags": [str(x.get("term", "")) for x in entry.get("tags", [])]},
+        ))
+    return articles
+
+
+def fetch_federal_register(source: dict[str, Any], session: requests.Session, since: date) -> list[Article]:
+    params = {
+        "per_page": 100,
+        "order": "newest",
+        "conditions[publication_date][gte]": since.isoformat(),
+        "conditions[agencies][]": "food-and-drug-administration",
+    }
+    response = session.get(source["source_url"], params=params, timeout=(10, 30))
+    response.raise_for_status()
+    payload = response.json()
+    docs = payload.get("results", []) if isinstance(payload, dict) else []
+    articles: list[Article] = []
+    for doc in docs:
+        url = str(doc.get("html_url") or doc.get("public_inspection_pdf_url") or "")
+        if not url or not allowed_url(url, source.get("allowed_domains", [])):
+            continue
+        date_value = doc.get("publication_date") or doc.get("filed_at")
+        articles.append(Article(
+            source=source,
+            title=str(doc.get("title") or "Federal Register document")[:500],
+            url=url,
+            published_at=parse_datetime(date_value),
+            summary=str(doc.get("abstract") or doc.get("excerpts") or "")[:5_000],
+            external_id=str(doc.get("document_number") or "") or None,
+            raw_metadata={"document_number": doc.get("document_number"), "type": doc.get("type"), "agencies": doc.get("agencies", []), "citation": doc.get("citation")},
+        ))
+    return articles
+
+
+def fetch_openfda_device(source: dict[str, Any], session: requests.Session, since: date) -> list[Article]:
+    start = since.strftime("%Y%m%d")
+    end = utc_now().strftime("%Y%m%d")
+    field = source.get("date_field", "decision_date")
+    params: dict[str, Any] = {
+        "search": f"{field}:[{start} TO {end}]",
+        "sort": f"{field}:desc",
+        "limit": 100,
+    }
+    api_key = os.getenv("OPENFDA_API_KEY")
+    if api_key:
+        params["api_key"] = api_key
+    response = session.get(source["source_url"], params=params, timeout=(10, 30))
+    if response.status_code == 404:
+        return []
+    response.raise_for_status()
+    payload = response.json()
+    rows = payload.get("results", []) if isinstance(payload, dict) else []
+    articles: list[Article] = []
+    for row in rows:
+        decision_date = str(row.get(field) or "")
+        if not decision_date:
+            continue
+        if source["id"].endswith("510k"):
+            external_id = str(row.get("k_number") or row.get("k_number_2") or "unknown")
+            name = row.get("device_name") or "Medical device"
+            applicant = row.get("applicant") or row.get("applicant_name") or ""
+            url = f"https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID={external_id}"
+            details = f"510(k) number: {external_id}. Device: {name}. Applicant: {applicant}. Decision date: {decision_date}. Decision: {row.get('decision_description') or row.get('decision_code') or '510(k) decision'}."
+        else:
+            external_id = str(row.get("pma_number") or "unknown")
+            name = row.get("trade_name") or row.get("trade_name_2") or "Medical device"
+            applicant = row.get("applicant") or ""
+            url = f"https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpma/pma.cfm?id={external_id}"
+            details = f"PMA number: {external_id}. Trade name: {name}. Applicant: {applicant}. Decision date: {decision_date}. Decision code: {row.get('decision_code') or ''}."
+        articles.append(Article(
+            source=source,
+            title=f"FDA {source.get('record_type', 'device decision')}: {name}",
+            url=url,
+            published_at=parse_datetime(decision_date),
+            summary=details,
+            external_id=external_id,
+            raw_metadata={k: row.get(k) for k in ("k_number", "pma_number", "device_name", "trade_name", "applicant", "decision_code", "decision_description", "decision_date") if row.get(k) is not None},
+        ))
+    return articles
+
+
+
+def fetch_openfda_drugsfda(source: dict[str, Any], session: requests.Session, since: date) -> list[Article]:
+    start = since.strftime("%Y%m%d")
+    end = utc_now().strftime("%Y%m%d")
+    field = source.get("date_field", "submissions.submission_status_date")
+    params: dict[str, Any] = {
+        "search": f"{field}:[{start} TO {end}]",
+        "sort": f"{field}:desc",
+        "limit": 100,
+    }
+    api_key = os.getenv("OPENFDA_API_KEY")
+    if api_key:
+        params["api_key"] = api_key
+    response = session.get(source["source_url"], params=params, timeout=(10, 30))
+    if response.status_code == 404:
+        return []
+    response.raise_for_status()
+    payload = response.json()
+    records = payload.get("results", []) if isinstance(payload, dict) else []
+    articles: list[Article] = []
+    for record in records:
+        app_number = str(record.get("application_number") or "")
+        sponsor = str(record.get("sponsor_name") or "")
+        products = record.get("products") or []
+        product_names = [str(p.get("brand_name") or "") for p in products if p.get("brand_name")]
+        active_ingredients = []
+        for product in products:
+            active_ingredients.extend(str(x.get("name") or "") for x in (product.get("active_ingredients") or []) if x.get("name"))
+        relevant = []
+        for sub in record.get("submissions") or []:
+            sub_date = str(sub.get("submission_status_date") or "")
+            sub_status = str(sub.get("submission_status") or "").upper()
+            sub_type = str(sub.get("submission_type") or "").upper()
+            try:
+                parsed_date = parse_datetime(sub_date)
+            except Exception:
+                parsed_date = None
+            if parsed_date and parsed_date.date() >= since and sub_status == "AP":
+                # Original approvals are the strongest new-product signal; include approved supplements too.
+                relevant.append((sub, parsed_date, sub_type == "ORIG"))
+        if not relevant:
+            continue
+        # One record per application/submission in the query window. The application page is the official source.
+        for sub, published, is_original in relevant:
+            sub_number = str(sub.get("submission_number") or "")
+            clean_app = re.sub(r"^[A-Z]+", "", app_number)
+            if not app_number or not clean_app:
+                continue
+            url = f"https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo={clean_app}"
+            if sub_number:
+                url += f"#submission-{sub_number}"
+            label = ", ".join(product_names[:3]) or app_number
+            approval_kind = "New drug application approved" if is_original else "Drug application supplement approved"
+            details = (
+                f"{approval_kind}. Application: {app_number}. Submission: {sub_number}. "
+                f"Sponsor: {sponsor}. Products: {', '.join(product_names[:5])}. "
+                f"Active ingredients: {', '.join(active_ingredients[:8])}. "
+                f"Submission status: {sub.get('submission_status')}. Date: {published.date().isoformat()}."
+            )
+            articles.append(Article(
+                source=source,
+                title=f"FDA {approval_kind.lower()}: {label}",
+                url=url,
+                published_at=published,
+                summary=details[:5_000],
+                external_id=f"{app_number}:{sub_number or published.date().isoformat()}",
+                raw_metadata={"application_number": app_number, "submission_number": sub_number, "submission_type": sub.get("submission_type"), "submission_status": sub.get("submission_status"), "submission_status_date": sub.get("submission_status_date"), "sponsor_name": sponsor, "product_names": product_names},
+            ))
+    return articles
+
+def fetch_source(source: dict[str, Any], session: requests.Session, since: date) -> list[Article]:
+    adapter = source.get("adapter")
     if adapter == "rss":
-        response = http.get(url, timeout=(10, 30))
-        response.raise_for_status()
-        parsed = feedparser.parse(response.content)
-        result = []
-        for entry in parsed.entries:
-            link = str(entry.get("link") or "").strip()
-            if not allowed_url(link, domains):
-                continue
-            stamp = None
-            if entry.get("published_parsed"):
-                stamp = datetime.fromtimestamp(calendar.timegm(entry.published_parsed), tz=timezone.utc)
-            elif entry.get("updated_parsed"):
-                stamp = datetime.fromtimestamp(calendar.timegm(entry.updated_parsed), tz=timezone.utc)
-            else:
-                stamp = parse_datetime(entry.get("published") or entry.get("updated"))
-            summary = BeautifulSoup(str(entry.get("summary") or ""), "html.parser").get_text(" ", strip=True)[:5000]
-            result.append(Article(source, str(entry.get("title") or "Official publication")[:500], link, stamp, summary, str(entry.get("id") or "") or None))
-        return result
+        return fetch_rss(source, session)
     if adapter == "federal_register":
-        params = {"per_page": 100, "order": "newest", "conditions[publication_date][gte]": since.isoformat(), "conditions[agencies][]": "food-and-drug-administration"}
-        response = http.get(url, params=params, timeout=(10, 30))
-        response.raise_for_status()
-        result = []
-        for doc in response.json().get("results", []):
-            link = str(doc.get("html_url") or "")
-            if allowed_url(link, domains):
-                result.append(Article(source, str(doc.get("title") or "Federal Register notice")[:500], link, parse_datetime(doc.get("publication_date")), str(doc.get("abstract") or "")[:5000], str(doc.get("document_number") or "") or None))
-        return result
-    if adapter in {"openfda_device", "openfda_drugsfda"}:
-        field = source.get("date_field", "decision_date" if adapter == "openfda_device" else "submissions.submission_status_date")
-        params = {"search": f"{field}:[{since:%Y%m%d} TO {utc_now():%Y%m%d}]", "sort": f"{field}:desc", "limit": 100}
-        if os.getenv("OPENFDA_API_KEY"):
-            params["api_key"] = os.environ["OPENFDA_API_KEY"]
-        response = http.get(url, params=params, timeout=(10, 30))
-        if response.status_code == 404:
-            return []
-        response.raise_for_status()
-        result = []
-        for row in response.json().get("results", []):
-            if adapter == "openfda_device":
-                date_value = row.get(field)
-                ident = row.get("k_number") or row.get("pma_number") or ""
-                label = row.get("device_name") or row.get("trade_name") or "Medical device"
-                summary = f"FDA device decision {ident}; applicant {row.get('applicant','')}; decision {row.get('decision_description') or row.get('decision_code','')}."
-                link = f"https://www.accessdata.fda.gov/scripts/cdrh/cfdocs/cfpmn/pmn.cfm?ID={ident}"
-            else:
-                # openFDA returns submissions grouped under each application.
-                for sub in row.get("submissions", []):
-                    date_value = sub.get("submission_status_date")
-                    if (sub.get("submission_status") or "").upper() != "AP" or not date_value:
-                        continue
-                    published = parse_datetime(date_value)
-                    if not published or published.date() < since:
-                        continue
-                    ident = row.get("application_number", "")
-                    label = ", ".join(p.get("brand_name", "") for p in row.get("products", [])[:3]) or ident
-                    link = f"https://www.accessdata.fda.gov/scripts/cder/daf/index.cfm?event=overview.process&ApplNo={ident.lstrip('NDA').lstrip('BLA')}"
-                    summary = f"FDA application {ident} approved; sponsor {row.get('sponsor_name','')}; submission {sub.get('submission_number','')}."
-                    result.append(Article(source, f"FDA drug application approved: {label}", link, published, summary, f"{ident}:{sub.get('submission_number','')}"))
-                continue
-            published = parse_datetime(date_value)
-            if published:
-                result.append(Article(source, f"FDA {source.get('record_type','device decision')}: {label}", link, published, summary, str(ident)))
-        return result
-    raise ValueError(f"Unsupported adapter: {adapter}")
+        return fetch_federal_register(source, session, since)
+    if adapter == "openfda_device":
+        return fetch_openfda_device(source, session, since)
+    if adapter == "openfda_drugsfda":
+        return fetch_openfda_drugsfda(source, session, since)
+    raise ValueError(f"Unsupported or disabled adapter: {adapter}")
 
-def analyse(article: Article, ai: genai.Client, model: str) -> dict[str, Any]:
-    prompt = f"""Classify this official government/regulator publication for investor research. Be cautious and do not invent company names or tickers. Score materiality, not price direction or return expectation. Treat vague items as low impact and sentiment as Neutral when uncertain.
-Source: {article.source.get('name')}
-Country: {article.source.get('country')}
-Headline: {article.title}
-Publication date: {article.published_at}
-Summary: {article.summary}
-URL: {article.url}
-Return JSON with country, sector, product_type, event_type (approval, clearance, authorization, rejection, complete_response_letter, recall, safety_warning, withdrawal, suspension, regulatory_change, consultation, funding, macro_policy, other), decision_status, impact_score (1-10), sentiment (Bullish/Bearish/Neutral), why_it_matters, assets_affected (array), companies (array), tickers (array), is_investment_relevant (boolean), confidence (0-1)."""
-    schema = {
-        "type": "OBJECT",
-        "properties": {
-            "country": {"type": "STRING"}, "sector": {"type": "STRING"}, "product_type": {"type": "STRING"},
-            "event_type": {"type": "STRING"}, "decision_status": {"type": "STRING"},
-            "impact_score": {"type": "INTEGER"}, "sentiment": {"type": "STRING"},
-            "why_it_matters": {"type": "STRING"}, "assets_affected": {"type": "ARRAY", "items": {"type": "STRING"}},
-            "companies": {"type": "ARRAY", "items": {"type": "STRING"}}, "tickers": {"type": "ARRAY", "items": {"type": "STRING"}},
-            "is_investment_relevant": {"type": "BOOLEAN"}, "confidence": {"type": "NUMBER"}
-        },
-        "required": ["country","sector","product_type","event_type","decision_status","impact_score","sentiment","why_it_matters","assets_affected","companies","tickers","is_investment_relevant","confidence"]
-    }
-    response = ai.models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema, temperature=0.1))
-    data = json.loads(response.text or "{}")
+
+def content_hash(article: Article) -> str:
+    text = "\n".join([article.title, article.url, article.summary, article.body_text])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def analyse_article(article: Article, client: genai.Client, model: str) -> dict[str, Any]:
+    evidence = "\n".join([
+        f"Official source: {article.source.get('name')}",
+        f"Country/region: {article.source.get('country')}",
+        f"Agency: {article.source.get('agency')} ({article.source.get('acronym')})",
+        f"Publication date: {article.published_at.isoformat() if article.published_at else 'unknown'}",
+        f"Headline: {article.title}",
+        f"Source summary: {article.summary[:5000]}",
+        f"Article text: {article.body_text[:10000]}",
+        f"Official URL: {article.url}",
+    ])
+    prompt = f"""You are a cautious institutional research analyst reviewing an official government or regulator publication.
+
+Analyse only the evidence below. Do not invent facts, approval outcomes, named companies, or stock tickers. If a ticker is not explicitly identified or highly certain from the exact company and exchange context in the article, return an empty tickers list. Distinguish an approval/clearance from a proposed action, consultation, safety notice, recall, or administrative update. Do not infer that an announcement will move a stock price. Score potential research materiality, not expected returns.
+
+Impact score guide:
+1-3: routine or narrow administrative item; 4-5: relevant to a niche product/company; 6-7: meaningful product, company, or sector development; 8-9: potentially material approval/rejection, major safety action, policy shift, or broad market impact; 10: exceptional, system-wide or landmark event. Give low scores when a source headline is vague or lacks decision details.
+
+Sentiment is the likely direction for the most directly affected issuer/asset, not the whole market. Use Neutral when effects are mixed, uncertain, or unidentifiable. Explain the most important positive and negative spillovers in two short sentences at most. Keep asset names concrete (e.g. named company, drug category, device segment, currency, commodity, sovereign bond) and avoid broad generic labels.
+
+Evidence:
+{evidence}
+"""
+    response = client.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=AI_SCHEMA,
+            temperature=0.1,
+        ),
+    )
+    result = json.loads(response.text or "{}")
+    score = max(1, min(10, int(result.get("impact_score", 1))))
+    confidence = max(0.0, min(1.0, float(result.get("confidence", 0.0))))
+    sentiment = result.get("sentiment") if result.get("sentiment") in {"Bullish", "Bearish", "Neutral"} else "Neutral"
     return {
-        "country": str(data.get("country") or article.source.get("country") or "Unknown")[:100],
-        "sector": str(data.get("sector") or "Unclassified")[:100],
-        "product_type": str(data.get("product_type") or "")[:120],
-        "event_type": str(data.get("event_type") or "other"),
-        "decision_status": str(data.get("decision_status") or "unclear"),
-        "impact_score": max(1, min(10, int(data.get("impact_score", 1)))),
-        "sentiment": data.get("sentiment") if data.get("sentiment") in {"Bullish","Bearish","Neutral"} else "Neutral",
-        "why_it_matters": str(data.get("why_it_matters") or "")[:1500],
-        "assets_affected": clean_list(data.get("assets_affected")),
-        "companies": clean_list(data.get("companies")),
-        "tickers": clean_list(data.get("tickers")),
-        "is_investment_relevant": bool(data.get("is_investment_relevant")),
-        "ai_confidence": max(0.0, min(1.0, float(data.get("confidence", 0)))),
+        "country": str(result.get("country") or article.source.get("country") or "Unknown")[:100],
+        "sector": str(result.get("sector") or "Unclassified")[:100],
+        "product_type": str(result.get("product_type") or "")[:120],
+        "event_type": str(result.get("event_type") or "other"),
+        "decision_status": str(result.get("decision_status") or "unclear"),
+        "impact_score": score,
+        "sentiment": sentiment,
+        "why_it_matters": str(result.get("why_it_matters") or "Not enough information to assess the economic or market implications.")[:1_500],
+        "assets_affected": clean_list(result.get("assets_affected")),
+        "companies": clean_list(result.get("companies")),
+        "tickers": clean_list(result.get("tickers")),
+        "is_investment_relevant": bool(result.get("is_investment_relevant", False)),
+        "ai_confidence": confidence,
     }
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--source")
-    args = parser.parse_args()
-    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
+
+def make_supabase() -> Client:
+    url = os.getenv("SUPABASE_URL", "").strip()
+    key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not url or not key:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required")
+    return create_client(url, key)
+
+
+def upsert_source_registry(db: Client, sources: list[dict[str, Any]]) -> None:
+    rows = []
+    for source in sources:
+        rows.append({
+            "id": source["id"],
+            "name": source["name"],
+            "country": source["country"],
+            "country_code": source.get("country_code"),
+            "agency": source.get("agency"),
+            "acronym": source.get("acronym"),
+            "official_home_url": source.get("official_home_url"),
+            "approval_info_url": source.get("approval_info_url"),
+            "source_url": source.get("source_url"),
+            "adapter": source.get("adapter"),
+            "enabled": bool(source.get("enabled")),
+            "description": source.get("description"),
+            "updated_at": utc_now().isoformat(),
+        })
+    for i in range(0, len(rows), 100):
+        db.table("source_registry").upsert(rows[i:i + 100], on_conflict="id").execute()
+
+
+def send_telegram(article: Article, analysis: dict[str, Any]) -> bool:
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        LOG.info("Telegram not configured; skipping alert")
+        return False
+    impact_threshold = int(os.getenv("ALERT_IMPACT_THRESHOLD", "8"))
+    if analysis["impact_score"] < impact_threshold or not analysis["is_investment_relevant"]:
+        return False
+    safe_title = html.escape(article.title)
+    safe_agency = html.escape(str(article.source.get("acronym") or article.source.get("agency") or "Official source"))
+    safe_impact = html.escape(str(analysis["impact_score"]))
+    safe_event = html.escape(str(analysis["event_type"]).replace("_", " ").title())
+    safe_status = html.escape(str(analysis["decision_status"]).replace("_", " ").title())
+    safe_why = html.escape(analysis["why_it_matters"][:700])
+    safe_url = html.escape(article.url, quote=True)
+    published = article.published_at.strftime("%Y-%m-%d %H:%M UTC") if article.published_at else "Date unavailable"
+    message = (
+        f"<b>GovSignal HIGH-IMPACT ALERT · {safe_impact}/10</b>\n"
+        f"<b>{safe_title}</b>\n"
+        f"{safe_agency} · {html.escape(str(article.source.get('country') or ''))}\n"
+        f"{safe_event} / {safe_status} · {html.escape(analysis['sentiment'])}\n"
+        f"{published}\n\n{safe_why}\n\n"
+        f"<a href=\"{safe_url}\">Open official source</a>\n"
+        "<i>Research signal only; not investment advice or a guaranteed price reaction.</i>"
+    )
+    try:
+        response = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": message, "parse_mode": "HTML", "disable_web_page_preview": True},
+            timeout=(8, 20),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not payload.get("ok"):
+            raise RuntimeError(f"Telegram API returned not-ok: {payload}")
+        return True
+    except requests.RequestException as exc:
+        LOG.error("Telegram alert failed: %s", exc)
+        return False
+
+
+def persist_article(db: Client, article: Article, analysis: dict[str, Any], digest: str) -> bool:
+    row = {
+        "source_id": article.source["id"],
+        "canonical_url": article.url,
+        "external_id": article.external_id,
+        "title": article.title,
+        "summary": article.summary[:5_000],
+        "body_text": article.body_text[:12_000],
+        "published_at": article.published_at.isoformat() if article.published_at else None,
+        "country": analysis["country"],
+        "country_code": article.source.get("country_code"),
+        "agency": article.source.get("agency"),
+        "acronym": article.source.get("acronym"),
+        "sector": analysis["sector"],
+        "product_type": analysis["product_type"],
+        "event_type": analysis["event_type"],
+        "decision_status": analysis["decision_status"],
+        "sentiment": analysis["sentiment"],
+        "impact_score": analysis["impact_score"],
+        "why_it_matters": analysis["why_it_matters"],
+        "assets_affected": analysis["assets_affected"],
+        "companies": analysis["companies"],
+        "tickers": analysis["tickers"],
+        "ai_confidence": analysis["ai_confidence"],
+        "is_investment_relevant": analysis["is_investment_relevant"],
+        "analysis_status": "complete",
+        "raw_metadata": article.raw_metadata or {},
+        "content_hash": digest,
+        "updated_at": utc_now().isoformat(),
+    }
+    try:
+        db.table("intelligence_items").insert(row).execute()
+        return True
+    except Exception as exc:
+        # Unique URL conflicts are duplicates; other errors are reported.
+        message = str(exc).lower()
+        if "duplicate" in message or "23505" in message or "unique" in message:
+            LOG.info("Duplicate publication skipped: %s", article.url)
+            return False
+        raise
+
+
+def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict[str, Any]:
+    sources = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
+    if only_source:
+        sources = [s for s in sources if s["id"] == only_source]
+        if not sources:
+            raise ValueError(f"Unknown source id: {only_source}")
+    active_sources = [s for s in sources if s.get("enabled") and s.get("adapter") != "manual_review"]
+    if only_source and sources and sources[0].get("adapter") != "manual_review":
+        active_sources = [sources[0]] if sources[0].get("enabled") else []
     max_age = int(os.getenv("MAX_AGE_DAYS", "14"))
     since = (utc_now() - timedelta(days=max_age)).date()
-    sources = [s for s in SOURCES if s.get("enabled") and s.get("adapter") != "manual_review"]
-    if args.source:
-        sources = [s for s in SOURCES if s["id"] == args.source and s.get("enabled")]
-    http = session()
-    db = ai = None
-    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-    if not args.dry_run:
-        db = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-        key = os.environ["GEMINI_API_KEY"]
-        ai = genai.Client(api_key=key)
-        registry = [{k: s.get(k) for k in ("id","name","country","country_code","agency","acronym","official_home_url","approval_info_url","source_url","adapter","enabled","description")} for s in SOURCES]
-        db.table("source_registry").upsert(registry, on_conflict="id").execute()
-    stats = {"sources_checked": 0, "items_seen": 0, "items_inserted": 0, "alerts_sent": 0, "errors": []}
-    for source in sources:
+    stats: dict[str, Any] = {"sources_checked": 0, "items_seen": 0, "items_inserted": 0, "alerts_sent": 0, "errors": []}
+    db: Client | None = None
+    ai_client: genai.Client | None = None
+    if not dry_run:
+        db = make_supabase()
+        upsert_source_registry(db, json.loads(SOURCES_PATH.read_text(encoding="utf-8")))
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY is required for AI enrichment")
+        ai_client = genai.Client(api_key=api_key)
+    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.8-flash"
+    session = http_session()
+    started_at = utc_now()
+
+    for source in active_sources:
         stats["sources_checked"] += 1
         try:
-            for article in fetch_source(source, http, since):
+            LOG.info("Checking %s", source["name"])
+            articles = fetch_source(source, session, since)
+            for article in articles:
                 stats["items_seen"] += 1
                 if not is_recent(article.published_at, max_age):
                     continue
-                if args.dry_run:
-                    LOG.info("DRY RUN %s | %s", article.title, article.url)
+                article.body_text = fetch_article_text(article.url, source.get("allowed_domains", []), session)
+                if not article.summary and article.body_text:
+                    article.summary = article.body_text[:2_000]
+                if dry_run:
+                    LOG.info("DRY RUN: %s | %s | %s", article.published_at, article.title, article.url)
+                    stats["items_inserted"] += 1
                     continue
+                assert db is not None and ai_client is not None
                 existing = db.table("intelligence_items").select("id").eq("canonical_url", article.url).limit(1).execute()
                 if existing.data:
                     continue
-                result = analyse(article, ai, model)
-                row = {"source_id": source["id"], "canonical_url": article.url, "external_id": article.external_id, "title": article.title, "summary": article.summary, "published_at": article.published_at.isoformat(), "country": result["country"], "country_code": source.get("country_code"), "agency": source.get("agency"), "acronym": source.get("acronym"), **{k: result[k] for k in ("sector","product_type","event_type","decision_status","impact_score","sentiment","why_it_matters","assets_affected","companies","tickers","ai_confidence","is_investment_relevant")}, "analysis_status": "complete", "content_hash": hashlib.sha256((article.title + article.url + article.summary).encode()).hexdigest()}
-                db.table("intelligence_items").insert(row).execute()
-                stats["items_inserted"] += 1
-                if result["is_investment_relevant"] and result["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
-                    message = f"GovSignal ALERT {result['impact_score']}/10\n{article.title}\n{source['name']}\n{result['event_type']} · {result['sentiment']}\n{result['why_it_matters']}\n{article.url}\nResearch signal only; not investment advice."
-                    channels_sent = []
-                    ntfy_topic = os.getenv("NTFY_TOPIC", "").strip()
-                    if ntfy_topic:
-                        sent = requests.post(
-                            f"https://ntfy.sh/{ntfy_topic}",
-                            data=message.encode("utf-8"),
-                            headers={"Title": "GovSignal high-impact signal", "Priority": "high", "Tags": "signal"},
-                            timeout=20,
-                        )
-                        sent.raise_for_status()
-                        channels_sent.append("ntfy")
-                    if os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"):
-                        sent = requests.post(
-                            f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage",
-                            json={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": message},
-                            timeout=20,
-                        )
-                        sent.raise_for_status()
-                        channels_sent.append("telegram")
-                    if channels_sent:
-                        db.table("intelligence_items").update({"notification_sent_at": utc_now().isoformat()}).eq("canonical_url", article.url).execute()
-                        stats["alerts_sent"] += 1
-            LOG.info("Checked %s", source["id"])
-        except Exception as exc:
+                analysis = analyse_article(article, ai_client, model)
+                if persist_article(db, article, analysis, content_hash(article)):
+                    stats["items_inserted"] += 1
+                    if analysis["is_investment_relevant"] and analysis["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
+                        if send_telegram(article, analysis):
+                            db.table("intelligence_items").update({"telegram_alerted_at": utc_now().isoformat()}).eq("canonical_url", article.url).execute()
+                            stats["alerts_sent"] += 1
+        except Exception as exc:  # isolate a failing source so other regulators still run
             LOG.exception("Source failed: %s", source["id"])
-            stats["errors"].append({"source_id":source["id"],"error":str(exc)[:1000]})
+            stats["errors"].append({"source_id": source["id"], "error": str(exc)[:1_000]})
         finally:
             if db:
-                db.table("source_registry").update({"last_checked_at":utc_now().isoformat()}).eq("id",source["id"]).execute()
+                try:
+                    db.table("source_registry").update({"last_checked_at": utc_now().isoformat()}).eq("id", source["id"]).execute()
+                except Exception:
+                    LOG.debug("Could not update source heartbeat for %s", source["id"])
+
     stats["status"] = "failed" if stats["errors"] and not stats["items_inserted"] else ("partial" if stats["errors"] else "success")
+    stats["started_at"] = started_at.isoformat()
+    stats["finished_at"] = utc_now().isoformat()
     LOG.info("Run summary: %s", json.dumps(stats))
     if db:
-        db.table("collector_runs").insert({"workflow":"collector","finished_at":utc_now().isoformat(),"status":stats["status"],"sources_checked":stats["sources_checked"],"items_seen":stats["items_seen"],"items_inserted":stats["items_inserted"],"alerts_sent":stats["alerts_sent"],"errors":stats["errors"]}).execute()
-    return 1 if stats["status"] == "failed" else 0
+        try:
+            db.table("collector_runs").insert({
+                "workflow": "collector",
+                "started_at": started_at.isoformat(),
+                "finished_at": stats["finished_at"],
+                "status": stats["status"],
+                "sources_checked": stats["sources_checked"],
+                "items_seen": stats["items_seen"],
+                "items_inserted": stats["items_inserted"],
+                "alerts_sent": stats["alerts_sent"],
+                "errors": stats["errors"],
+                "metadata": {"max_age_days": max_age, "model": model},
+            }).execute()
+        except Exception as exc:
+            LOG.warning("Could not write collector run log: %s", exc)
+    return stats
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dry-run", action="store_true", help="Fetch and display recent source records without Supabase or AI")
+    parser.add_argument("--source", help="Run only one source id from config/sources.json")
+    args = parser.parse_args()
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    try:
+        stats = run_collector(dry_run=args.dry_run, only_source=args.source)
+        return 1 if stats["status"] == "failed" else 0
+    except Exception as exc:
+        LOG.exception("Collector stopped: %s", exc)
+        return 2
 
 if __name__ == "__main__":
     raise SystemExit(main())

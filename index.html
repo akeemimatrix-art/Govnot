@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080d17" />
+  <meta name="description" content="Global government and regulatory intelligence for investors." />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/style.css" />
+  <title>GovSignal — Policy moves markets</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="GovSignal home">
+        <span class="brand-mark">G</span>
+        <span><strong>GovSignal</strong><small>GOVERNMENT INTELLIGENCE</small></span>
+      </a>
+      <div class="topbar-right">
+        <span class="live-pill"><span class="live-dot"></span> SIGNAL MONITOR</span>
+        <button id="refreshBtn" class="icon-button" aria-label="Refresh feed" title="Refresh feed">↻</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow">GLOBAL POLICY · REGULATORY · MACRO</div>
+        <h1>Policy moves markets.<br /><span>See the signal first.</span></h1>
+        <p>Official government decisions, regulatory approvals, safety actions and macro developments — analysed for potential investor relevance.</p>
+        <div class="hero-meta"><span id="lastUpdated">Connecting to intelligence feed…</span><span class="meta-separator">·</span><span>Official-source tracking</span></div>
+      </section>
+
+      <section class="metric-grid" aria-label="Feed summary">
+        <article class="metric-card"><span class="metric-label">PUBLICATIONS</span><strong id="metricTotal">—</strong><small>Loaded into feed</small></article>
+        <article class="metric-card"><span class="metric-label">HIGH IMPACT</span><strong id="metricHigh">—</strong><small>AI score 8–10</small></article>
+        <article class="metric-card"><span class="metric-label">COUNTRIES / REGIONS</span><strong id="metricCountries">—</strong><small>Represented in feed</small></article>
+        <article class="metric-card"><span class="metric-label">APPROVAL SIGNALS</span><strong id="metricApprovals">—</strong><small>Approvals and clearances</small></article>
+      </section>
+
+      <section class="feed-section">
+        <div class="section-heading">
+          <div><div class="eyebrow">INTELLIGENCE STREAM</div><h2>Latest signals</h2></div>
+          <div class="view-toggle" role="group" aria-label="Feed view">
+            <button class="view-btn active" data-view="all">All signals</button>
+            <button class="view-btn" data-view="bookmarks">Bookmarks <span id="bookmarkCount">0</span></button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search company, policy, asset, regulator…" autocomplete="off" /></label>
+          <select id="countryFilter" aria-label="Filter by country"><option value="">All countries</option></select>
+          <select id="sectorFilter" aria-label="Filter by sector"><option value="">All sectors</option></select>
+          <select id="eventFilter" aria-label="Filter by event"><option value="">All event types</option></select>
+          <select id="sortSelect" aria-label="Sort feed"><option value="newest">Newest first</option><option value="impact">Highest impact</option></select>
+        </div>
+
+        <div class="quick-filters" aria-label="Quick filters">
+          <button class="chip active" data-quick="">All</button>
+          <button class="chip" data-quick="approval">Approvals</button>
+          <button class="chip" data-quick="rejection">Rejections</button>
+          <button class="chip" data-quick="recall">Recalls & safety</button>
+          <button class="chip" data-quick="regulatory_change">Policy changes</button>
+          <button class="chip" data-quick="high">High impact 8+</button>
+        </div>
+
+        <div id="connectionNotice" class="notice hidden" role="status"></div>
+        <div id="loadingState" class="loading-state"><span class="spinner"></span><span>Loading official publications…</span></div>
+        <div id="emptyState" class="empty-state hidden"><div class="empty-icon">⌁</div><h3>No signals match</h3><p>Try another filter or clear your search.</p><button id="clearFiltersBtn" class="secondary-button">Clear filters</button></div>
+        <div id="feedList" class="feed-list" aria-live="polite"></div>
+        <div class="feed-footer"><span id="resultCount">0 publications</span><span>Each signal links to its original official source.</span></div>
+      </section>
+
+      <section class="method-note">
+        <div class="method-icon">✳</div>
+        <div><strong>How to read the signal</strong><p>Impact scores estimate potential research materiality, not a guaranteed stock-price reaction. AI summaries can be wrong or incomplete. Verify the original government notice and consider timing, market expectations, company exposure and jurisdiction before drawing conclusions.</p></div>
+      </section>
+    </main>
+
+    <footer class="footer"><span>GOVSIGNAL <span class="footer-dot">•</span> GLOBAL INTELLIGENCE</span><span>Built on official public sources · Not investment advice</span></footer>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/app.js" defer></script>
+</body>
+</html>

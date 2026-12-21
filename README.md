@@ -10,57 +10,161 @@ GovSignal monitors official government announcements and regulatory decisions, e
 
 - Official-source registry for the 22 medicine/device regulators in the supplied list.
 - Working collectors for the US Federal Register FDA notices, FDA openFDA Drugs@FDA/510(k)/PMA datasets, EMA RSS feeds, and the UK MHRA GOV.UK Atom feed.
-- A conservative source policy: agencies without a confirmed machine-readable feed/API are registered but disabled until their endpoint and terms are checked.
+- A conservative source policy: agencies without a confirmed machine-readable feed/API are registered but disabled until their endpoint and terms are checked. We do not pretend every regulator has a public RSS/API.
 - Gemini structured-output analysis for country, regulator, sector, event type, approval/denial/safety action, impact score, sentiment, affected assets, companies/tickers, and a concise explanation.
 - Supabase Postgres schema with public read-only dashboard access and service-role-only writes.
-- GitHub Actions: collector every four hours, macro indicators monthly, and CI.
+- GitHub Actions: collector every four hours, macro indicators monthly, and manual workflow dispatch.
 - Telegram alerts for scores at or above 8/10, with duplicate alerts prevented in Postgres.
 - Mobile-first dashboard with search, filters, sort, source links, and local bookmarks.
-- World Bank indicator snapshots stored separately from news events.
+- World Bank indicator snapshots stored separately from news events so old macro observations are not misrepresented as breaking news.
 
 ## Architecture
 
-Official government APIs/RSS/Atom → GitHub Actions → Python collector → Gemini analysis → Supabase Postgres → read-only dashboard on Vercel; optional high-impact Telegram alerts.
+```text
+Official government APIs / RSS / Atom
+                 |
+                 v
+          GitHub Actions
+                 |
+          collector.py
+                 |
+           Gemini API
+                 |
+                 v
+         Supabase Postgres <------ Monthly World Bank collector
+                 |
+            read-only REST
+                 |
+                 v
+       Vercel mobile dashboard
+                 |
+       Telegram high-impact alerts
+```
 
-## Setup
+## 1. Create the services
 
-See .env.example and the workflows under .github/workflows/. Configure secrets in **Settings → Secrets and variables → Actions**. Required secrets are SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and GEMINI_API_KEY. Optional Telegram secrets are TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID; optional OPENFDA_API_KEY may increase API quota. Never commit credentials.
+Create accounts/projects in:
 
-For Vercel, import this repository and set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY as environment variables. The build writes public dashboard configuration to dist/config.js.
+1. [GitHub](https://github.com/new) — create an empty repository named `govsignal` (public or private).
+2. [Supabase](https://supabase.com/dashboard) — create a project and copy its Project URL, anon/public key, and service-role key.
+3. [Google AI Studio](https://aistudio.google.com/app/apikey) — create a Gemini API key. Availability and free quotas depend on your account, model, region, and current Google terms.
+4. [Telegram](https://t.me/BotFather) — create a bot and obtain its token. Send the bot a message once, then obtain your chat ID (see below).
+5. [Vercel](https://vercel.com/new) — connect the GitHub repository after it exists.
 
-## Notifications
+Do not paste service-role keys, Gemini keys, or Telegram bot tokens into chat, source files, or a public repository.
 
-Telegram is optional. For push notifications without creating a bot, configure the `NTFY_TOPIC` GitHub Actions secret. See `NOTIFICATIONS.md` for phone setup. The topic name is an unguessable channel address: anyone who knows it can subscribe, so alerts contain only public-source headlines and links. Do not post the topic in the public repository.
+## 2. Create the database
 
-## Supabase
+In Supabase, open **SQL Editor**, paste the complete contents of [`supabase/schema.sql`](supabase/schema.sql), and run it. This creates the tables, indexes, source registry, and read-only policies.
 
-The app uses source_registry, intelligence_items, macro_observations, and collector_runs. Run supabase/schema.sql only when creating a fresh database. The GovSignal Supabase project has already been provisioned separately and its source registry seeded. Do not run the schema against unrelated projects.
+The dashboard only needs the Supabase anon/public key. The collector uses the service-role key and runs in GitHub Actions. Never expose the service-role key in browser code or Vercel public environment variables.
 
-## Source coverage
+## 3. Configure GitHub Actions secrets
 
-config/sources.json contains 22 agencies (26 configured source records). Only verified machine-readable adapters are enabled initially. Other regulators are registered for future integration but remain disabled until their official feeds/APIs and data-use terms are confirmed. Do not assume all 22 sources are live.
+In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret** and add:
 
-## Local development
+| Secret | Required | Purpose |
+|---|---:|---|
+| `SUPABASE_URL` | Yes | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Collector database write access |
+| `GEMINI_API_KEY` | Yes | Gemini AI analysis |
+| `GEMINI_MODEL` | No | Defaults to `gemini-3.8-flash`; set to a model available to your AI Studio project |
+| `TELEGRAM_BOT_TOKEN` | No | Telegram alert bot |
+| `TELEGRAM_CHAT_ID` | No | Destination Telegram chat/channel ID |
+| `OPENFDA_API_KEY` | No | Optional higher openFDA quota; no key is needed for low-volume use |
 
-Python 3.11+ and Node.js 20+ are recommended.
+If Telegram is not configured, collection and database storage still work; alert delivery is skipped.
+
+### Getting the Telegram chat ID
+
+1. Open your new bot in Telegram and press **Start**.
+2. Send it a short message.
+3. Open `https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getUpdates` in a browser and read `message.chat.id` from the response. Keep the token private.
+4. Add the token and chat ID as GitHub Actions secrets.
+
+For a channel, add the bot as an administrator and use the channel's chat ID (often a negative number beginning with `-100`).
+
+## 4. Configure Vercel
+
+Import the GitHub repository into Vercel. Set the project root to the repository root. The repository's `vercel.json` configures a static build.
+
+Add these Vercel environment variables for **Production**, **Preview**, and **Development** as needed:
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon/public key only |
+
+Deploy. The build script writes these public values into a generated `config.js` in the deployment output. These are intentionally public client values; RLS keeps browser access read-only.
+
+## 5. Enable and test automation
+
+1. In GitHub, open **Actions** and enable workflows if prompted.
+2. Run **GovSignal Collector → Run workflow** manually once.
+3. Check the run logs for source status, inserted records, AI analysis, and Telegram delivery.
+4. Confirm new rows appear in Supabase `intelligence_items`.
+5. Open the Vercel URL on your phone and add it to your home screen.
+
+The scheduled collector runs every four hours. GitHub scheduled jobs use UTC and may be delayed during high load; do not treat this as a guaranteed real-time alerting service. The World Bank macro snapshot workflow runs monthly.
+
+## 6. Initial sources and the 22-agency registry
+
+`config/sources.json` is the source of truth. It includes all 22 agencies. The default enabled adapters are limited to sources with documented machine-readable interfaces configured in this initial release:
+
+- US Federal Register API, FDA agency documents.
+- FDA openFDA Drugs@FDA submissions, 510(k) clearances, and PMA decisions.
+- EMA RSS news and new human medicines.
+- MHRA GOV.UK Atom feed.
+
+The remaining agencies are listed with official websites and approval/database pages where identified, but are disabled until a robust feed/API adapter is verified. Some regulators publish PDF lists or searchable web applications rather than RSS/API feeds. Those should be integrated with agency-specific parsers and tested against the agency's publication terms; a generic RSS URL must not be guessed.
+
+These bodies are not all identical legal equivalents of the US FDA. Some are national competent authorities, some have narrower product mandates, and the EMA operates EU-wide centralised procedures alongside national systems. GovSignal records the authority and jurisdiction for each publication rather than assuming all 22 agencies use the same approval process.
+
+The source registry is intentionally extensible. To enable a source, add a supported `adapter` and documented URL in `config/sources.json`, test it with `python collector.py --source SOURCE_ID`, then set `enabled` to `true`.
+
+## 7. Source validation and signal quality
+
+- Only official agency/government domains are in the registry.
+- Collection is limited to recent publications (`MAX_AGE_DAYS`, default 14) to avoid old notices being treated as breaking news.
+- Official source URL and publication date are retained for every item.
+- Approval, clearance, denial, warning, recall, withdrawal, and proposed-rule events are separate classifications.
+- AI is instructed not to invent tickers. Tickers should be empty unless they are explicit or confidently identifiable from the evidence.
+- A high impact score means potentially material research relevance, not an expected return or a buy/sell recommendation.
+
+## Local run
+
+Python 3.11+ is recommended.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 pip install -r requirements.txt
-cp .env.example .env
-# Fill in credentials privately, then:
+cp .env.example .env      # then fill in values locally; do not commit .env
 python collector.py --dry-run
-npm install
+```
+
+The collector reads environment variables; GitHub Actions supplies them from repository secrets. For local use, export them in your shell or use your preferred private environment loader.
+
+Build the dashboard locally:
+
+```bash
 npm run build
 ```
 
-Do not commit .env, API keys, service-role keys, or Telegram bot tokens.
+The static output is written to `dist/`.
 
-## Quality and safety notes
+## Project files
 
-- Every alert links back to an official source.
-- AI scores are heuristic research signals, not expected returns or buy/sell recommendations.
-- Publication date and legal decision date may differ.
-- Collection is scheduled rather than guaranteed real-time; public dataset refresh cycles may introduce delays.
-- Verify new sources, pagination, language coverage, anti-bot rules, and reuse terms before enabling an adapter.
+- `collector.py` — official news/regulatory data ingestion, AI classification, Postgres persistence, Telegram alerts.
+- `macro_collector.py` — monthly World Bank country indicator snapshots.
+- `config/sources.json` — 22 regulator registry and enabled adapters.
+- `config/world_bank_indicators.json` — macro indicator definitions.
+- `supabase/schema.sql` — database migration and RLS.
+- `.github/workflows/collector.yml` — four-hour scheduled collector.
+- `.github/workflows/world-bank-monthly.yml` — monthly macro snapshot.
+- `public/` — responsive PWA dashboard.
+- `scripts/build-web.mjs` — injects public Supabase config from Vercel environment at build time.
+
+## Current limitations
+
+This is a deployable first release, not a claim that all 22 regulators already have live adapters. Before enabling additional agencies, verify the endpoint, publication-date semantics, pagination, language coverage, update frequency, anti-bot rules, and reuse terms. Some approvals are published after the legal decision date; the database keeps the publication date and source text distinct wherever available.
