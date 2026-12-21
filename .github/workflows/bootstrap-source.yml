@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'bootstrap/govsignal-source.tar.gz.b64'
+      - 'bootstrap/part-*'
 
 permissions:
   contents: write
@@ -20,8 +20,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p /tmp/govsignal-source
-          base64 --decode bootstrap/govsignal-source.tar.gz.b64 > /tmp/govsignal-source.tar.gz
+          cat bootstrap/part-* | base64 --decode > /tmp/govsignal-source.tar.gz
+          tar -tzf /tmp/govsignal-source.tar.gz >/dev/null
           tar -xzf /tmp/govsignal-source.tar.gz -C .
           rm -rf bootstrap
           git config user.name "github-actions[bot]"
