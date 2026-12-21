@@ -53,7 +53,8 @@ create table if not exists public.intelligence_items (
   analysis_error text,
   raw_metadata jsonb not null default '{}'::jsonb,
   content_hash text,
-  telegram_alerted_at timestamptz,
+  telegram_alerted_at timestamptz, -- retained for compatibility with the first schema draft
+  notification_sent_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
