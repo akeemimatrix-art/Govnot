@@ -66,7 +66,7 @@
     els.loading.classList.remove('hidden'); els.notice.classList.add('hidden');
     if (!config.supabaseUrl||!config.supabaseAnonKey) {
       els.loading.classList.add('hidden');
-      els.notice.textContent='Database connection is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel, then redeploy.';
+      els.notice.textContent='Database connection is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in the Render service Environment settings, then redeploy.';
       els.notice.classList.remove('hidden'); return;
     }
     try {
