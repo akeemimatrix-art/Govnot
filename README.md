@@ -2,7 +2,7 @@
 
 **Global Government & Regulatory Intelligence for Investors**
 
-GovSignal monitors official government announcements and regulatory decisions, enriches new items with AI analysis, stores them in Supabase Postgres, and sends high-priority Telegram alerts. A responsive, installable web dashboard is deployed on Vercel.
+GovSignal monitors official government announcements and regulatory decisions, enriches new items with AI analysis, stores them in Supabase Postgres, and sends high-priority ntfy push alerts (Telegram is an optional fallback). A responsive, installable web dashboard is deployed on Render.
 
 > **Important:** GovSignal is an information and research tool, not investment advice. An approval, rejection, recall, or policy announcement does not guarantee a share-price move. Scores are heuristic AI assessments and must be checked against the original official source.
 
@@ -14,7 +14,7 @@ GovSignal monitors official government announcements and regulatory decisions, e
 - Gemini structured-output analysis for country, regulator, sector, event type, approval/denial/safety action, impact score, sentiment, affected assets, companies/tickers, and a concise explanation.
 - Supabase Postgres schema with public read-only dashboard access and service-role-only writes.
 - GitHub Actions: collector every four hours, macro indicators monthly, and manual workflow dispatch.
-- Telegram alerts for scores at or above 8/10, with duplicate alerts prevented in Postgres.
+- ntfy push alerts for scores at or above 8/10, with duplicate alerts prevented in Postgres.
 - Mobile-first dashboard with search, filters, sort, source links, and local bookmarks.
 - World Bank indicator snapshots stored separately from news events so old macro observations are not misrepresented as breaking news.
 
@@ -36,9 +36,9 @@ Official government APIs / RSS / Atom
             read-only REST
                  |
                  v
-       Vercel mobile dashboard
+       Render mobile dashboard
                  |
-       Telegram high-impact alerts
+       ntfy high-impact alerts
 ```
 
 ## 1. Create the services
@@ -57,7 +57,7 @@ Do not paste service-role keys, Gemini keys, or Telegram bot tokens into chat, s
 
 In Supabase, open **SQL Editor**, paste the complete contents of [`supabase/schema.sql`](supabase/schema.sql), and run it. This creates the tables, indexes, source registry, and read-only policies.
 
-The dashboard only needs the Supabase anon/public key. The collector uses the service-role key and runs in GitHub Actions. Never expose the service-role key in browser code or Vercel public environment variables.
+The dashboard only needs the Supabase publishable/anon key. The collector uses the service-role key and runs in GitHub Actions. Never expose the service-role key in browser code or public website environment variables.
 
 ## 3. Configure GitHub Actions secrets
 
@@ -69,22 +69,17 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions 
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Collector database write access |
 | `GEMINI_API_KEY` | Yes | Gemini AI analysis |
 | `GEMINI_MODEL` | No | Defaults to `gemini-3.8-flash`; set to a model available to your AI Studio project |
-| `TELEGRAM_BOT_TOKEN` | No | Telegram alert bot |
-| `TELEGRAM_CHAT_ID` | No | Destination Telegram chat/channel ID |
+| `NTFY_TOPIC` | No | Private, hard-to-guess ntfy topic used for phone push alerts |
+| `TELEGRAM_BOT_TOKEN` | No | Optional Telegram fallback |
+| `TELEGRAM_CHAT_ID` | No | Optional Telegram destination chat/channel ID |
 | `OPENFDA_API_KEY` | No | Optional higher openFDA quota; no key is needed for low-volume use |
 
-If Telegram is not configured, collection and database storage still work; alert delivery is skipped.
+If neither ntfy nor Telegram is configured, collection and database storage still work; push alert delivery is skipped. See [NOTIFICATIONS.md](NOTIFICATIONS.md) to set up ntfy.
 
-### Getting the Telegram chat ID
+## 4. Configure Render
 
-1. Open your new bot in Telegram and press **Start**.
-2. Send it a short message.
-3. Open `https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getUpdates` in a browser and read `message.chat.id` from the response. Keep the token private.
-4. Add the token and chat ID as GitHub Actions secrets.
+Create a Render Static Site from `akeemimatrix-art/Govnot`, branch `main`, using build command `npm run build` and publish directory `dist`. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the Render service Environment settings. Never add the service-role key or Gemini key to the public website. Render automatically rebuilds after pushes to `main`.
 
-For a channel, add the bot as an administrator and use the channel's chat ID (often a negative number beginning with `-100`).
-
-## 4. Configure Vercel
 
 Import the GitHub repository into Vercel. Set the project root to the repository root. The repository's `vercel.json` configures a static build.
 
@@ -103,7 +98,7 @@ Deploy. The build script writes these public values into a generated `config.js`
 2. Run **GovSignal Collector → Run workflow** manually once.
 3. Check the run logs for source status, inserted records, AI analysis, and Telegram delivery.
 4. Confirm new rows appear in Supabase `intelligence_items`.
-5. Open the Vercel URL on your phone and add it to your home screen.
+5. Open the Render URL on your phone and add it to your home screen.
 
 The scheduled collector runs every four hours. GitHub scheduled jobs use UTC and may be delayed during high load; do not treat this as a guaranteed real-time alerting service. The World Bank macro snapshot workflow runs monthly.
 
