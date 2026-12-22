@@ -12,11 +12,11 @@ Official installation and usage guide: https://docs.ntfy.sh/
 
 ## 2. Subscribe to your GovSignal topic
 
-Use the private topic name supplied by the project owner in this setup conversation. Enter it exactly, then tap **Subscribe**. You can also open this link on your phone:
+Create a new, unique topic name with a password manager or random-string generator (at least 24 random characters). Do not reuse an older topic name or post it publicly. Enter it in the ntfy app, then tap **Subscribe**. You can also open this link on your phone:
 
 https://ntfy.sh/<YOUR_TOPIC>
 
-Replace <YOUR_TOPIC> with the supplied topic name. The topic is not pre-created; subscribing creates it.
+Replace <YOUR_TOPIC> with the new topic name. The topic is not pre-created; subscribing creates it.
 
 ## 3. Add the topic to GitHub Actions
 
@@ -37,6 +37,6 @@ Telegram remains an optional alternative. You can leave `TELEGRAM_BOT_TOKEN` and
 
 ## Privacy note
 
-On the public ntfy.sh service, topic names are public and anyone who knows the name can subscribe or publish to it. The generated topic is deliberately hard to guess, but do not send confidential information through it. GovSignal alerts contain public-source headlines and links only. For stronger access control, use a private ntfy server or configure ntfy authentication.
+On the public ntfy.sh service, topic names are public and anyone who knows the name can subscribe or publish to it. Treat the topic name like a password: anyone who knows it can subscribe or publish. Do not send the topic name in chat, source code, or public repository files, and do not send confidential information through ntfy.sh. GovSignal alerts contain public-source headlines and links only. For stronger access control, use a private ntfy server or configure ntfy authentication.
 
 Official ntfy guidance: https://docs.ntfy.sh/#step-1-get-the-app and https://docs.ntfy.sh/publish/
