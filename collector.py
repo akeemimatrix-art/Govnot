@@ -377,6 +377,50 @@ def upsert_source_registry(db: Client, sources: list[dict[str, Any]]) -> None:
         db.table("source_registry").upsert(rows[i:i + 100], on_conflict="id").execute()
 
 
+def send_ntfy(article: Article, analysis: dict[str, Any]) -> bool:
+    topic = os.getenv("NTFY_TOPIC", "").strip()
+    if not topic:
+        LOG.info("ntfy not configured; skipping push notification")
+        return False
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", topic):
+        LOG.error("NTFY_TOPIC must be 8-128 characters using only letters, numbers, hyphens, or underscores")
+        return False
+    impact_threshold = int(os.getenv("ALERT_IMPACT_THRESHOLD", "8"))
+    if analysis["impact_score"] < impact_threshold or not analysis["is_investment_relevant"]:
+        return False
+    agency = str(article.source.get("acronym") or article.source.get("agency") or "Official source")
+    country = str(article.source.get("country") or "")
+    event = str(analysis["event_type"]).replace("_", " ").title()
+    status = str(analysis["decision_status"]).replace("_", " ").title()
+    published = article.published_at.strftime("%Y-%m-%d %H:%M UTC") if article.published_at else "Date unavailable"
+    message = (
+        f"{article.title}\n"
+        f"{agency} · {country}\n"
+        f"{event} / {status} · {analysis['sentiment']}\n"
+        f"{published}\n\n"
+        f"{analysis['why_it_matters'][:700]}\n\n"
+        f"Official source: {article.url}\n"
+        "Research signal only; not investment advice or a guaranteed price reaction."
+    )
+    try:
+        response = requests.post(
+            f"https://ntfy.sh/{topic}",
+            data=message.encode("utf-8"),
+            headers={
+                "Title": f"GovSignal high-impact alert · {analysis['impact_score']}/10",
+                "Priority": "high",
+                "Tags": "bell,chart_with_upwards_trend",
+                "Click": article.url,
+            },
+            timeout=(8, 20),
+        )
+        response.raise_for_status()
+        return True
+    except requests.RequestException as exc:
+        LOG.error("ntfy push notification failed: %s", exc)
+        return False
+
+
 def send_telegram(article: Article, analysis: dict[str, Any]) -> bool:
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
@@ -510,8 +554,10 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                 if persist_article(db, article, analysis, content_hash(article)):
                     stats["items_inserted"] += 1
                     if analysis["is_investment_relevant"] and analysis["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
-                        if send_telegram(article, analysis):
-                            db.table("intelligence_items").update({"telegram_alerted_at": utc_now().isoformat()}).eq("canonical_url", article.url).execute()
+                        # ntfy is the primary push channel; Telegram remains an optional fallback.
+                        notification_sent = send_ntfy(article, analysis) or send_telegram(article, analysis)
+                        if notification_sent:
+                            db.table("intelligence_items").update({"notification_sent_at": utc_now().isoformat()}).eq("canonical_url", article.url).execute()
                             stats["alerts_sent"] += 1
         except Exception as exc:  # isolate a failing source so other regulators still run
             LOG.exception("Source failed: %s", source["id"])
