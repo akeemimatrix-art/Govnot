@@ -48,10 +48,10 @@ Create accounts/projects in:
 1. [GitHub](https://github.com/new) — create an empty repository named `govsignal` (public or private).
 2. [Supabase](https://supabase.com/dashboard) — create a project and copy its Project URL, anon/public key, and service-role key.
 3. [Google AI Studio](https://aistudio.google.com/app/apikey) — create a Gemini API key. Availability and free quotas depend on your account, model, region, and current Google terms.
-4. [Telegram](https://t.me/BotFather) — create a bot and obtain its token. Send the bot a message once, then obtain your chat ID (see below).
-5. [Vercel](https://vercel.com/new) — connect the GitHub repository after it exists.
+4. [ntfy](https://ntfy.sh/) — install the phone app and subscribe to a new, hard-to-guess topic.
+5. [Render](https://dashboard.render.com/static/new) — connect the GitHub repository as a Static Site.
 
-Do not paste service-role keys, Gemini keys, or Telegram bot tokens into chat, source files, or a public repository.
+Do not paste service-role keys, Gemini keys, Telegram tokens, or ntfy topic names into chat, source files, or a public repository.
 
 ## 2. Create the database
 
@@ -81,22 +81,11 @@ If neither ntfy nor Telegram is configured, collection and database storage stil
 Create a Render Static Site from `akeemimatrix-art/Govnot`, branch `main`, using build command `npm run build` and publish directory `dist`. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the Render service Environment settings. Never add the service-role key or Gemini key to the public website. Render automatically rebuilds after pushes to `main`.
 
 
-Import the GitHub repository into Vercel. Set the project root to the repository root. The repository's `vercel.json` configures a static build.
-
-Add these Vercel environment variables for **Production**, **Preview**, and **Development** as needed:
-
-| Variable | Value |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon/public key only |
-
-Deploy. The build script writes these public values into a generated `config.js` in the deployment output. These are intentionally public client values; RLS keeps browser access read-only.
-
 ## 5. Enable and test automation
 
 1. In GitHub, open **Actions** and enable workflows if prompted.
 2. Run **GovSignal Collector → Run workflow** manually once.
-3. Check the run logs for source status, inserted records, AI analysis, and Telegram delivery.
+3. Check the run logs for source status, inserted records, AI analysis, and ntfy notification delivery.
 4. Confirm new rows appear in Supabase `intelligence_items`.
 5. Open the Render URL on your phone and add it to your home screen.
 
@@ -150,7 +139,7 @@ The static output is written to `dist/`.
 
 ## Project files
 
-- `collector.py` — official news/regulatory data ingestion, AI classification, Postgres persistence, Telegram alerts.
+- `collector.py` — official news/regulatory data ingestion, AI classification, Postgres persistence, ntfy push alerts (with optional Telegram fallback).
 - `macro_collector.py` — monthly World Bank country indicator snapshots.
 - `config/sources.json` — 22 regulator registry and enabled adapters.
 - `config/world_bank_indicators.json` — macro indicator definitions.
@@ -158,7 +147,7 @@ The static output is written to `dist/`.
 - `.github/workflows/collector.yml` — four-hour scheduled collector.
 - `.github/workflows/world-bank-monthly.yml` — monthly macro snapshot.
 - `public/` — responsive PWA dashboard.
-- `scripts/build-web.mjs` — injects public Supabase config from Vercel environment at build time.
+- `scripts/build-web.mjs` — injects public Supabase config from Render build environment at build time.
 
 ## Current limitations
 
