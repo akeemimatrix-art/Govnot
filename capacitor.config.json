@@ -1,0 +1,8 @@
+{
+  "appId": "com.govsignal.app",
+  "appName": "GovSignal",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
