@@ -11,7 +11,7 @@ GovSignal monitors official government announcements and regulatory decisions, e
 - Official-source registry for the 22 medicine/device regulators in the supplied list.
 - Working collectors for official FDA, EMA, MHRA, Australian TGA, and Health Canada feeds, including approval/decision notices and safety actions.
 - A conservative source policy: agencies without a confirmed machine-readable feed/API are registered but disabled until their endpoint and terms are checked. We do not pretend every regulator has a public RSS/API.
-- Gemini structured-output analysis for country, regulator, sector, event type, approval/denial/safety action, impact score, sentiment, affected assets, companies/tickers, and a concise explanation. A stable fallback model is tried for transient model outages, and source records are stored as pending for later analysis instead of being dropped.
+- Gemini structured-output analysis for country, regulator, sector, event type, approval/denial/safety action, impact score, sentiment, affected assets, companies/tickers, and a concise explanation. The `gemini-3.5-flash-lite` model is used as the fallback for transient primary-model outages, suitable for classification and extraction, and source records are stored as pending for later analysis instead of being dropped.
 - Supabase Postgres schema with public read-only dashboard access and service-role-only writes.
 - GitHub Actions: collector every four hours, macro indicators monthly, and manual workflow dispatch.
 - ntfy push alerts for scores at or above 8/10, with duplicate alerts prevented in Postgres.
