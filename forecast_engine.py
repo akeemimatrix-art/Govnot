@@ -809,10 +809,26 @@ def ensure_forecast(
     market_gap = round(event_probability - poly_probability, 2) if event_probability is not None and poly_probability is not None else None
 
     if current:
-        # The starting quote and forecast timestamp are immutable after publication.
-        # Only refresh the matched prediction-market reference while the forecast is open.
+        # Keep the original starting price/time immutable. Refresh only the
+        # event analysis and independent Polymarket consensus metadata.
+        event_update = {
+            "catalyst_event_status": event_status or "pending",
+            "catalyst_question": question or None,
+            "catalyst_probability_pct": event_probability,
+            "catalyst_probability_horizon_days": item.get("catalyst_probability_horizon_days") if event_probability is not None else None,
+            "catalyst_probability_confidence_pct": item.get("catalyst_probability_confidence_pct") if event_probability is not None else None,
+            "catalyst_probability_rationale": item.get("catalyst_probability_rationale") if event_probability is not None else None,
+            "catalyst_probability_drivers": item.get("catalyst_probability_drivers") or [],
+            "intelligence_item_title": item.get("title"),
+            "canonical_url": item.get("canonical_url"),
+            "sector": item.get("sector"),
+            "event_type": item.get("event_type"),
+            "decision_status": item.get("decision_status"),
+            "impact_score": item.get("impact_score"),
+            "updated_at": now_utc().isoformat(),
+        }
         if poly_market and current.get("forecast_status") not in {"evaluated", "stale"}:
-            db.table("catalyst_forecasts").update({
+            event_update.update({
                 "polymarket_market_id": poly_market.get("external_market_id"),
                 "polymarket_question": poly_market.get("question"),
                 "polymarket_probability_pct": poly_probability,
@@ -824,8 +840,8 @@ def ensure_forecast(
                 "polymarket_end_date": poly_market.get("end_date"),
                 "polymarket_resolution_source": poly_market.get("resolution_source"),
                 "market_probability_gap_pct": market_gap,
-                "updated_at": now_utc().isoformat(),
-            }).eq("id", current["id"]).execute()
+            })
+        db.table("catalyst_forecasts").update(event_update).eq("id", current["id"]).execute()
         return False, current
 
     quote = price_data.get("quote") if price_data else None
@@ -844,6 +860,7 @@ def ensure_forecast(
         "exchange": stock.get("exchange"),
         "relationship": stock.get("relationship"),
         "catalyst_direction": stock.get("direction"),
+        "catalyst_event_status": event_status or "pending",
         "catalyst_question": question or None,
         "catalyst_probability_pct": event_probability,
         "catalyst_probability_horizon_days": item.get("catalyst_probability_horizon_days") if event_probability is not None else None,
