@@ -118,6 +118,40 @@
         <div class="panel-note" id="alertPreferenceNote">Sector preferences are saved on this device. Personalised server-side push filtering by these selections is not yet connected.</div>
       </section>
 
+      <section class="section tab-view hidden" id="forecastsView">
+        <div class="section-heading">
+          <div><p class="eyebrow">PROBABILITY · MARKET CONSENSUS · PERFORMANCE</p><h2>Catalyst <span>forecasts</span></h2></div>
+          <div class="updated-line"><span class="live-dot"></span><span id="forecastUpdated">Loading forecast ledger…</span></div>
+        </div>
+        <p class="section-copy">Event probabilities and stock-return probabilities are separate. Each forecast keeps its starting price and is checked against later market prices. Percentages are estimates, not guarantees.</p>
+        <div class="forecast-kpis">
+          <article class="forecast-kpi"><span>ACTIVE FORECASTS</span><strong id="forecastTotal">—</strong></article>
+          <article class="forecast-kpi"><span>PRICE CHECKS DONE</span><strong id="forecastChecks">—</strong></article>
+          <article class="forecast-kpi"><span>+1% TARGET HIT RATE</span><strong id="forecastHitRate">—</strong></article>
+          <article class="forecast-kpi"><span>AVG BRIER SCORE</span><strong id="forecastBrier">—</strong></article>
+        </div>
+        <div class="forecast-toolbar">
+          <label class="search-field"><span aria-hidden="true">⌕</span><input id="forecastSearch" type="search" placeholder="Search ticker or company…" autocomplete="off"></label>
+          <select id="forecastStatusFilter" aria-label="Forecast status"><option value="">All forecast statuses</option><option value="ready">Price forecast ready</option><option value="event_only">Event probability only</option><option value="awaiting_price_data">Awaiting price feed</option></select>
+          <select id="forecastSort" aria-label="Sort forecasts"><option value="newest">Newest forecasts</option><option value="probability">Highest event probability</option><option value="impact">Highest catalyst score</option></select>
+        </div>
+        <div class="forecast-method-row">
+          <span class="data-dot"></span><span>Model outputs are experimental until enough outcomes have been scored. Historical odds are not a promise of future returns; options-implied odds are risk-neutral approximations.</span>
+        </div>
+        <div id="forecastLoading" class="loading-state"><span class="spinner"></span>Loading forecasts and performance…</div>
+        <div id="forecastNotice" class="notice hidden" role="status"></div>
+        <div id="forecastList" class="forecast-list"></div>
+        <div id="forecastEmpty" class="empty-state hidden"><strong>No stock forecasts yet</strong><p>Forecast records appear when GovSignal has a company/ticker match. Public stock-price scenarios require a licensed market-data feed.</p></div>
+
+        <div class="paper-section">
+          <div class="section-heading subheading"><div><p class="eyebrow">YOUR DEVICE · PAPER ONLY</p><h2>Paper <span>tracker</span></h2></div></div>
+          <p class="section-copy">Simulated allocations are saved on this device only. No order is sent to a broker and no money moves.</p>
+          <div id="paperPortfolio" class="paper-portfolio"></div>
+          <div id="paperEmpty" class="empty-state"><strong>No paper positions yet</strong><p>Choose a forecast and track a hypothetical $1–$100 position to measure its result.</p></div>
+        </div>
+        <div class="method-note"><strong>How GovSignal scores itself</strong><p>At each 1-, 7-, 30- and 90-day checkpoint, the engine compares the later price with the saved starting price. It records target hits and Brier scores for predicted +1%, +2% and +4% outcomes. More completed forecasts are needed before accuracy statistics become meaningful.</p></div>
+      </section>
+
       <section class="section tab-view hidden" id="accountView">
         <div class="section-heading"><div><p class="eyebrow">GOVSIGNAL</p><h2>Coverage &amp; <span>account</span></h2></div></div>
         <p class="section-copy">A global watch on public decisions that can unlock, delay or stop products, projects and public offerings.</p>
@@ -139,6 +173,7 @@
     <nav class="bottom-nav" aria-label="Main navigation">
       <button class="nav-item active" data-tab="feed" aria-current="page"><span class="nav-icon">☷</span><span>Feed</span></button>
       <button class="nav-item" data-tab="watchlist"><span class="nav-icon">☆</span><span>Watchlist</span></button>
+      <button class="nav-item" data-tab="forecast"><span class="nav-icon">％</span><span>Forecasts</span></button>
       <button class="nav-item" data-tab="search"><span class="nav-icon">⌕</span><span>Search</span></button>
       <button class="nav-item" data-tab="alerts"><span class="nav-icon">♧</span><span>Alerts</span></button>
       <button class="nav-item" data-tab="account"><span class="nav-icon">♙</span><span>Account</span></button>
@@ -146,5 +181,6 @@
   </div>
   <script src="/config.js"></script>
   <script src="/app.js" defer></script>
+  <script src="/forecasts.js" defer></script>
 </body>
 </html>
