@@ -189,9 +189,9 @@
     } else {
       stockHtml = stocks.map(s => {
         const tickerLine = s.ticker
-          ? '<span class="stock-ticker">
-          ? pretty(s.listing_status)
-          : 'Listing status unknown';
+          ? '<span class="stock-ticker">&#36;' + esc(s.ticker) + (s.exchange ? ' &middot; ' + esc(s.exchange) : '') + '</span><span class="ticker-qualifier">AI ticker match - verify issuer</span>'
+          : '<span class="stock-ticker unverified">Ticker not verified</span>';
+        const listing = s.listing_status && s.listing_status !== 'unknown' ? pretty(s.listing_status) : 'Listing status unknown';
         const direction = s.direction || 'unclear';
         const confidence = Math.round(Math.max(0,Math.min(1,Number(s.confidence || 0))) * 100);
         return '<div class="stock-impact-row">'
