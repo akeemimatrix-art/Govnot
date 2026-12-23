@@ -187,3 +187,12 @@ The Alpaca adapter is optional. Add ALPACA_API_KEY and ALPACA_API_SECRET as GitH
 **Do not set MARKET_DATA_PUBLIC_DISPLAY_LICENSED=true until the provider has explicitly confirmed that the selected plan and exchange agreements permit display/redistribution to GovSignal website and app users.** Otherwise, the engine deliberately does not publish stock/options quotes or price-derived forecasts. Individual-use subscriptions do not automatically confer redistribution rights. The dashboard then shows an awaiting-price-feed status rather than fabricated prices.
 
 Personal $1–$100 paper allocations are stored in the browser on that device; they do not move money or place orders. The default simulation amount is $50. Live order execution, user accounts, broker onboarding and regulatory approvals are separate future work.
+
+
+## Company activity monitoring
+
+A separate SEC company-activity collector follows public tickers that GovSignal has linked to regulatory catalysts. It reads the official SEC ticker/CIK directory and company submissions JSON, then classifies selected filings including 8-K, 10-Q, 10-K, Form 4 insider transactions, 13D/13G ownership disclosures, 13F-HR, registration statements, proxy and merger filings. It stores each official filing as an intelligence item and includes the company/ticker context for research.
+
+To activate it, add a GitHub Actions secret named SEC_USER_AGENT with a descriptive app/company identification and a working contact email (for example, GovSignal Research contact@example.com). Do not put a fake email or use an unidentifiable generic user-agent. Until this is configured, the source registry remains manual-review and the collector exits without making SEC requests. The SEC collector runs every four hours, limits requests to 50 tracked issuers and 20 new filings per run, and uses a conservative request interval.
+
+This is activity monitoring, not a full prediction of undisclosed management intentions. SEC filings provide evidence of actions and disclosures already made, not a way to know confidential future plans.
