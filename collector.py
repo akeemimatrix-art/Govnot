@@ -372,6 +372,37 @@ def generate_analysis(client: genai.Client, prompt: str, model: str):
         return client.models.generate_content(model=fallback_model, contents=prompt, config=config)
 
 
+def catalyst_deadline_exceeds_horizon(question: str, horizon_days: int, as_of: date | None = None) -> bool:
+    """Reject a future-event probability whose explicit deadline lies beyond its horizon."""
+    if not question or horizon_days <= 0:
+        return False
+    reference = as_of or date.today()
+    month_map = {name.lower(): index for index, name in enumerate(calendar.month_name) if name}
+    month_pattern = "|".join(month_map)
+    patterns = [
+        rf"\b(?:by|before|on|no later than|expected by|target(?:ed)? for)\s+({month_pattern})\s+(\d{{1,2}}\s*,?\s+)?(20\d{{2}})\b",
+        r"\b(?:by|before|on|no later than)\s+(20\d{2})-(\d{2})-(\d{2})\b",
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, question, flags=re.IGNORECASE)
+        if not match:
+            continue
+        try:
+            if match.re.pattern.startswith(r"\b(?:by|before|on|no later"):
+                year = int(match.group(3))
+                month = month_map[match.group(1).lower()]
+                day_text = match.group(2) or "1"
+                day = int(re.sub(r"\D", "", day_text) or 1)
+            else:
+                year, month, day = (int(match.group(i)) for i in (1, 2, 3))
+            target = date(year, month, min(day, calendar.monthrange(year, month)[1]))
+        except (ValueError, TypeError):
+            continue
+        if (target - reference).days > horizon_days + 45:
+            return True
+    return False
+
+
 def analyse_article(article: Article, client: genai.Client, model: str) -> dict[str, Any]:
     evidence = "\n".join([
         f"Official source: {article.source.get('name')}",
@@ -436,6 +467,16 @@ Evidence:
         catalyst_status = "unforecastable"
         catalyst_probability = 0
         catalyst_horizon = 0
+    elif catalyst_status == "forecastable" and catalyst_deadline_exceeds_horizon(
+        catalyst_question, catalyst_horizon, article.published_at.date() if article.published_at else None
+    ):
+        catalyst_status = "unforecastable"
+        catalyst_probability = 0
+        catalyst_horizon = 0
+        result["catalyst_probability_rationale"] = (
+            "The stated event deadline falls outside the forecast horizon returned by the model. "
+            "The event probability is withheld until a consistent horizon can be assessed."
+        )
 
     return {
         "country": str(result.get("country") or article.source.get("country") or "Unknown")[:100],
