@@ -831,6 +831,12 @@ def ensure_forecast(
     status = "ready" if quote and price_data and price_data.get("forecast_probabilities") else ("event_only" if event_only else "awaiting_price_data")
     row = {
         "intelligence_item_id": item["id"],
+        "intelligence_item_title": item.get("title"),
+        "canonical_url": item.get("canonical_url"),
+        "sector": item.get("sector"),
+        "event_type": item.get("event_type"),
+        "decision_status": item.get("decision_status"),
+        "impact_score": item.get("impact_score"),
         "company": stock.get("company") or ticker,
         "ticker": ticker,
         "exchange": stock.get("exchange"),
