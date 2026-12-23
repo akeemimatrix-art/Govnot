@@ -424,6 +424,19 @@ Evidence:
     score = max(1, min(10, int(result.get("impact_score", 1))))
     confidence = max(0.0, min(1.0, float(result.get("confidence", 0.0))))
     sentiment = result.get("sentiment") if result.get("sentiment") in {"Bullish", "Bearish", "Neutral"} else "Neutral"
+    catalyst_status = (
+        result.get("catalyst_forecast_status")
+        if result.get("catalyst_forecast_status") in {"forecastable", "resolved", "unforecastable"}
+        else "unforecastable"
+    )
+    catalyst_question = str(result.get("catalyst_forecast_question") or "").strip()[:700]
+    catalyst_horizon = max(0, min(365, int(result.get("catalyst_probability_horizon_days", 0) or 0)))
+    catalyst_probability = max(0, min(100, int(result.get("catalyst_probability_pct", 0) or 0)))
+    if catalyst_status == "forecastable" and (not catalyst_question or catalyst_horizon < 1):
+        catalyst_status = "unforecastable"
+        catalyst_probability = 0
+        catalyst_horizon = 0
+
     return {
         "country": str(result.get("country") or article.source.get("country") or "Unknown")[:100],
         "sector": str(result.get("sector") or "Unclassified")[:100],
@@ -438,14 +451,10 @@ Evidence:
         "tickers": clean_list(result.get("tickers")),
         "market_impact_summary": str(result.get("market_impact_summary") or "No market-impact assessment was returned.")[:2_000],
         "market_move_drivers": clean_list(result.get("market_move_drivers"))[:6],
-        "catalyst_forecast_status": (
-            result.get("catalyst_forecast_status")
-            if result.get("catalyst_forecast_status") in {"forecastable", "resolved", "unforecastable"}
-            else "unforecastable"
-        ),
-        "catalyst_forecast_question": str(result.get("catalyst_forecast_question") or "")[:700],
-        "catalyst_probability_pct": max(0, min(100, int(result.get("catalyst_probability_pct", 0) or 0))),
-        "catalyst_probability_horizon_days": max(0, min(365, int(result.get("catalyst_probability_horizon_days", 0) or 0))),
+        "catalyst_forecast_status": catalyst_status,
+        "catalyst_forecast_question": catalyst_question,
+        "catalyst_probability_pct": catalyst_probability,
+        "catalyst_probability_horizon_days": catalyst_horizon,
         "catalyst_probability_confidence_pct": max(0, min(100, int(result.get("catalyst_probability_confidence_pct", 0) or 0))),
         "catalyst_probability_rationale": str(result.get("catalyst_probability_rationale") or "")[:1_500],
         "catalyst_probability_drivers": clean_list(result.get("catalyst_probability_drivers"))[:6],
