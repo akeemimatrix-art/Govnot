@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from collector import AI_SCHEMA, get_max_new_items_per_source, is_transient_ai_error
+from collector import AI_SCHEMA, clean_stock_implications, get_max_new_items_per_source, is_transient_ai_error
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime
 
@@ -102,6 +102,48 @@ class CollectorUtilityTests(unittest.TestCase):
             "product_registration",
         ):
             self.assertIn(event_type, event_types)
+
+
+    def test_stock_implications_require_confident_public_ticker_mapping(self):
+        rows = clean_stock_implications([
+            {
+                "company": "Example Therapeutics",
+                "ticker": "EXMP",
+                "exchange": "NASDAQ",
+                "listing_status": "public",
+                "relationship": "direct_issuer",
+                "direction": "positive",
+                "mechanism": "Potential approval could shorten time to market.",
+                "evidence_basis": "named_in_publication",
+                "confidence": 0.91,
+            },
+            {
+                "company": "Unverified Peer",
+                "ticker": "FAKE",
+                "exchange": "NYSE",
+                "listing_status": "public",
+                "relationship": "competitor",
+                "direction": "negative",
+                "mechanism": "Potential competitive pressure.",
+                "evidence_basis": "sector_level_only",
+                "confidence": 0.4,
+            },
+            {
+                "company": "Private Applicant",
+                "ticker": "PRVT",
+                "exchange": "NASDAQ",
+                "listing_status": "private",
+                "relationship": "direct_issuer",
+                "direction": "mixed",
+                "mechanism": "Private company may need funding.",
+                "evidence_basis": "named_in_publication",
+                "confidence": 0.9,
+            },
+        ])
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["ticker"], "EXMP")
+        self.assertEqual(rows[1]["ticker"], "")
+        self.assertEqual(rows[2]["ticker"], "")
 
     def test_parse_datetime_assumes_utc_for_naive_values(self):
         parsed = parse_datetime("2026-12-21 10:30:00")
