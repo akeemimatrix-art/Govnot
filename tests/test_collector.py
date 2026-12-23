@@ -6,6 +6,15 @@ import unittest
 from unittest.mock import patch
 
 from collector import AI_SCHEMA, clean_stock_implications, get_max_new_items_per_source, is_new_alert_candidate, is_transient_ai_error
+from forecast_engine import (
+    historical_forward_probabilities,
+    jaccard_similarity,
+    market_matches_companies,
+    normal_cdf,
+    parse_option_contract,
+    parse_poly_market,
+    probability_distribution,
+)
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime
 
@@ -119,6 +128,65 @@ class CollectorUtilityTests(unittest.TestCase):
         self.assertIn("market_move_drivers", required)
         stock_fields = set(AI_SCHEMA["properties"]["stock_implications"]["items"]["required"])
         self.assertTrue({"company", "ticker", "exchange", "relationship", "direction", "mechanism", "evidence_basis"}.issubset(stock_fields))
+
+
+    def test_catalyst_probability_fields_are_explicitly_separate(self):
+        required = set(AI_SCHEMA["required"])
+        self.assertIn("catalyst_probability_pct", required)
+        self.assertIn("catalyst_probability_horizon_days", required)
+        self.assertIn("catalyst_forecast_status", required)
+        self.assertIn("stock_implications", required)
+
+    def test_probability_helpers_return_bounded_values(self):
+        self.assertAlmostEqual(normal_cdf(0), 0.5, places=7)
+        daily = [0.001, -0.002, 0.003, -0.001, 0.002] * 18
+        distribution, vol20, vol60 = probability_distribution(daily)
+        self.assertTrue(0 <= distribution["1d"]["up_1pct"] <= 100)
+        self.assertTrue(0 <= distribution["90d"]["down_4pct"] <= 100)
+        self.assertGreater(vol60, 0)
+
+    def test_historical_forward_probabilities_have_sample_counts(self):
+        bars = [{"c": 100 + i * 0.2} for i in range(120)]
+        probabilities, counts = historical_forward_probabilities(bars)
+        self.assertEqual(counts["1d"], 119)
+        self.assertGreater(counts["7d"], 0)
+        self.assertIsNotNone(probabilities["30d"])
+        self.assertGreaterEqual(probabilities["30d"]["up_1pct"], 0)
+
+    def test_polymarket_market_parser_reads_yes_probability(self):
+        market = parse_poly_market({
+            "id": "123",
+            "question": "Will Example Therapeutics get FDA approval?",
+            "slug": "example-approval",
+            "active": True,
+            "closed": False,
+            "outcomes": '["Yes","No"]',
+            "outcomePrices": '["0.64","0.36"]',
+            "liquidityNum": 25000,
+            "volumeNum": 150000,
+            "endDate": "2027-06-30T00:00:00Z",
+        })
+        self.assertIsNotNone(market)
+        self.assertEqual(market["yes_probability_pct"], 64.0)
+        self.assertEqual(market["liquidity_usd"], 25000)
+        self.assertIsNone(parse_poly_market({"id":"x","active":False,"closed":True}))
+
+    def test_polymarket_match_requires_ticker_or_company_name(self):
+        company_index = {"EXMP": {"company":"Example Therapeutics"}}
+        ticker_to_items = {"EXMP": {"item-1"}}
+        matched = market_matches_companies(
+            {"question":"Will EXMP receive an FDA approval?", "description":""},
+            company_index, ticker_to_items
+        )
+        self.assertEqual(matched["matched_tickers"], ["EXMP"])
+        self.assertIn("item-1", matched["matched_item_ids"])
+        self.assertEqual(jaccard_similarity("Will EXMP be approved?", "Will EXMP be approved?"), 1.0)
+
+    def test_occ_option_symbol_parsing(self):
+        expiry, option_type, strike = parse_option_contract("AAPL270115C00200000")
+        self.assertEqual(expiry.isoformat(), "2027-01-15")
+        self.assertEqual(option_type, "call")
+        self.assertEqual(strike, 200.0)
 
     def test_stock_implications_require_confident_public_ticker_mapping(self):
         rows = clean_stock_implications([
