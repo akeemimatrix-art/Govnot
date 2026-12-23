@@ -110,13 +110,14 @@
   }
   function calcStats() {
     const complete = state.checks.filter(x => x.check_status === 'complete');
-    const briers = complete.map(x => num(x.brier_up_1pct)).filter(x => x !== null);
-    const hit = complete.filter(x => x.hit_up_1pct === true).length;
+    const briers = complete.flatMap(x => [num(x.brier_up_1pct),num(x.brier_down_1pct)]).filter(x => x !== null);
+    const hits = complete.flatMap(x => [x.hit_up_1pct,x.hit_down_1pct]).filter(x => typeof x === 'boolean');
+    const hit = hits.filter(Boolean).length;
     $('forecastTotal').textContent = state.forecasts.length.toLocaleString();
     $('forecastChecks').textContent = complete.length.toLocaleString();
-    $('forecastHitRate').textContent = complete.length ? pct(hit/complete.length*100) : '—';
+    $('forecastHitRate').textContent = hits.length ? pct(hit/hits.length*100) : '—';
     $('forecastBrier').textContent = briers.length ? (briers.reduce((a,b)=>a+b,0)/briers.length).toFixed(3) : '—';
-    $('forecastBrier').title = 'Lower is better. Brier score is available after the relevant price checkpoint has completed.';
+    $('forecastBrier').title = 'Mean Brier score across both upside and downside 1% events. Lower is better. It becomes meaningful after many completed price checkpoints.';
   }
   function checkFor(forecastId) {
     return state.checks.filter(x => x.forecast_id === forecastId).sort((a,b) =>
