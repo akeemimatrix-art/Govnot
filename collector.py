@@ -529,14 +529,28 @@ def send_ntfy(article: Article, analysis: dict[str, Any]) -> bool:
     event = str(analysis["event_type"]).replace("_", " ").title()
     status = str(analysis["decision_status"]).replace("_", " ").title()
     published = article.published_at.strftime("%Y-%m-%d %H:%M UTC") if article.published_at else "Date unavailable"
+    stock_lines = []
+    for stock in analysis.get("stock_implications", [])[:4]:
+        ticker = f"${stock.get('ticker')} · {stock.get('exchange')}" if stock.get("ticker") else "Ticker not verified"
+        direction = str(stock.get("direction") or "unclear").title()
+        relationship = str(stock.get("relationship") or "other").replace("_", " ")
+        stock_lines.append(
+            f"- {stock.get('company') or 'Company'} ({ticker}) · {relationship} · {direction} exposure\n"
+            f"  Why: {str(stock.get('mechanism') or '')[:300]}"
+        )
+    stock_block = "\n".join(stock_lines) if stock_lines else "No listed stock could be confidently identified from this notice."
+    drivers = analysis.get("market_move_drivers", [])
+    driver_block = "\n".join(f"- {str(x)[:220]}" for x in drivers[:4])
     message = (
         f"{article.title}\n"
         f"{agency} · {country}\n"
-        f"{event} / {status} · {analysis['sentiment']}\n"
+        f"{event} / {status} · {analysis['sentiment']} · Catalyst score {analysis['impact_score']}/10\n"
         f"{published}\n\n"
-        f"{analysis['why_it_matters'][:700]}\n\n"
+        f"STOCKS IN FOCUS\n{stock_block}\n\n"
+        f"HOW IT COULD AFFECT MARKETS\n{str(analysis.get('market_impact_summary') or analysis['why_it_matters'])[:650]}\n"
+        f"{('Potential move drivers:\\n' + driver_block) if driver_block else ''}\n"
         f"Official source: {article.url}\n"
-        "Research signal only; not investment advice or a guaranteed price reaction."
+        "Potential business-impact pathways, not share-price forecasts or buy/sell instructions."
     )
     try:
         response = requests.post(
@@ -574,14 +588,29 @@ def send_telegram(article: Article, analysis: dict[str, Any]) -> bool:
     safe_why = html.escape(analysis["why_it_matters"][:700])
     safe_url = html.escape(article.url, quote=True)
     published = article.published_at.strftime("%Y-%m-%d %H:%M UTC") if article.published_at else "Date unavailable"
+    stock_lines = []
+    for stock in analysis.get("stock_implications", [])[:4]:
+        ticker = f"${stock.get('ticker')} · {stock.get('exchange')}" if stock.get("ticker") else "Ticker not verified"
+        stock_lines.append(
+            f"• <b>{html.escape(str(stock.get('company') or 'Company'))}</b> — {html.escape(ticker)}\n"
+            f"  {html.escape(str(stock.get('relationship') or 'other').replace('_', ' '))} · {html.escape(str(stock.get('direction') or 'unclear'))}\n"
+            f"  {html.escape(str(stock.get('mechanism') or '')[:260])}"
+        )
+    stock_block = "\n\n".join(stock_lines) if stock_lines else "No listed stock could be confidently identified from this notice."
+    safe_market = html.escape(str(analysis.get("market_impact_summary") or analysis["why_it_matters"])[:650])
+    drivers = analysis.get("market_move_drivers", [])
+    safe_drivers = "\n".join("• " + html.escape(str(x)[:220]) for x in drivers[:4])
     message = (
         f"<b>GovSignal HIGH-IMPACT ALERT · {safe_impact}/10</b>\n"
         f"<b>{safe_title}</b>\n"
         f"{safe_agency} · {html.escape(str(article.source.get('country') or ''))}\n"
         f"{safe_event} / {safe_status} · {html.escape(analysis['sentiment'])}\n"
-        f"{published}\n\n{safe_why}\n\n"
+        f"{published}\n\n"
+        f"<b>STOCKS IN FOCUS</b>\n{stock_block}\n\n"
+        f"<b>HOW IT COULD AFFECT MARKETS</b>\n{safe_market}\n"
+        f"{('<b>Potential move drivers</b>\\n' + safe_drivers) if safe_drivers else ''}\n\n"
         f"<a href=\"{safe_url}\">Open official source</a>\n"
-        "<i>Research signal only; not investment advice or a guaranteed price reaction.</i>"
+        "<i>Potential business-impact pathways, not share-price forecasts or buy/sell instructions.</i>"
     )
     try:
         response = requests.post(
