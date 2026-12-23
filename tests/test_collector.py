@@ -5,12 +5,20 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from collector import get_max_new_items_per_source
+from collector import get_max_new_items_per_source, is_transient_ai_error
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime
 
 
 class CollectorUtilityTests(unittest.TestCase):
+    def test_transient_gemini_errors_are_retryable(self):
+        class ApiError(Exception):
+            code = 503
+
+        self.assertTrue(is_transient_ai_error(ApiError("UNAVAILABLE")))
+        self.assertTrue(is_transient_ai_error(RuntimeError("429 RESOURCE_EXHAUSTED")))
+        self.assertFalse(is_transient_ai_error(RuntimeError("400 INVALID_ARGUMENT")))
+
     def test_per_source_limit_defaults_to_five(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(get_max_new_items_per_source(), 5)
