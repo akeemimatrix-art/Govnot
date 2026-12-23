@@ -1,12 +1,26 @@
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+
+from collector import get_max_new_items_per_source
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime
 
 
 class CollectorUtilityTests(unittest.TestCase):
+    def test_per_source_limit_defaults_to_five(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(get_max_new_items_per_source(), 5)
+
+    def test_per_source_limit_rejects_out_of_range_values(self):
+        for value in ("0", "101", "not-a-number"):
+            with self.subTest(value=value), patch.dict(os.environ, {"MAX_NEW_ITEMS_PER_SOURCE": value}):
+                with self.assertRaises(RuntimeError):
+                    get_max_new_items_per_source()
+
     def test_new_regulator_feeds_are_enabled_and_domain_restricted(self):
         config_path = Path(__file__).resolve().parents[1] / "config" / "sources.json"
         sources = json.loads(config_path.read_text(encoding="utf-8"))
