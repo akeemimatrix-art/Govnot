@@ -1,94 +1,288 @@
 (() => {
   'use strict';
   const config = window.GOVSIGNAL_CONFIG || {};
-  const state = {items:[], quick:'', view:'all', bookmarks:new Set(JSON.parse(localStorage.getItem('govsignal:bookmarks') || '[]'))};
+  const safeRead = (key, fallback) => {
+    try { const value = JSON.parse(localStorage.getItem(key) || 'null'); return value === null ? fallback : value; }
+    catch (_) { return fallback; }
+  };
+  const categories = [
+    {id:'biotech',name:'Biotech & pharma',detail:'Clinical trials, drug applications, approvals and safety decisions.'},
+    {id:'software',name:'Software & AI',detail:'Regulated AI, medical software, safety-critical software and product authorisations.'},
+    {id:'devices',name:'Medical devices',detail:'Device clearances, authorisations, recalls and changes.'},
+    {id:'public',name:'Public listings & IPOs',detail:'Registration statements, amendments, effectiveness and prospectuses.'},
+    {id:'energy',name:'Energy & nuclear',detail:'Power project permits, nuclear licences and operating approvals.'},
+    {id:'aerospace',name:'Aerospace & aviation',detail:'Aircraft type certificates, production approvals and operating permissions.'},
+    {id:'telecom',name:'Telecom & hardware',detail:'Radio equipment authorisations and communications licences.'},
+    {id:'chemicals',name:'Chemicals & agriculture',detail:'Pesticide registrations, chemical reviews and product permissions.'},
+    {id:'finance',name:'Finance & fintech',detail:'Financial licences, regulated offerings and market infrastructure approvals.'},
+    {id:'automotive',name:'Automotive & mobility',detail:'Vehicle safety, emissions and autonomous system approvals.'}
+  ];
+  const state = {
+    items: [],
+    sources: [],
+    quick: '',
+    activeTab: 'feed',
+    bookmarks: new Set(safeRead('govsignal:bookmarks', [])),
+    watchlist: safeRead('govsignal:watchlist', []),
+    alertPrefs: safeRead('govsignal:alertPrefs', categories.map(x => x.id))
+  };
   const $ = id => document.getElementById(id);
-  const els = {feed:$('feedList'), notice:$('connectionNotice'), loading:$('loadingState'), empty:$('emptyState'),
-    search:$('searchInput'), country:$('countryFilter'), sector:$('sectorFilter'), event:$('eventFilter'), sort:$('sortSelect')};
+  const els = {
+    feed: $('feedList'), notice: $('connectionNotice'), loading: $('loadingState'), empty: $('emptyState'),
+    search: $('searchInput'), country: $('countryFilter'), sector: $('sectorFilter'), event: $('eventFilter'), sort: $('sortSelect')
+  };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pretty = value => String(value || 'Other').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+  const array = value => Array.isArray(value) ? value : (typeof value === 'string' ? [value] : []);
   const dateText = value => value ? new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value)) : 'Date unavailable';
-
-  function fillFilters() {
-    for (const [select,key,label] of [[els.country,'country','All countries'],[els.sector,'sector','All sectors'],[els.event,'event_type','All event types']]) {
-      const old = select.value;
-      const vals = [...new Set(state.items.map(x=>x[key]).filter(Boolean))].sort();
-      select.innerHTML = '<option value="">'+label+'</option>'+vals.map(x=>'<option value="'+esc(x)+'">'+esc(pretty(x))+'</option>').join('');
-      select.value = old;
-    }
+  const relativeDate = value => {
+    if(!value) return 'Date unavailable';
+    const diff = Math.max(0, Date.now() - new Date(value).getTime());
+    const mins = Math.floor(diff / 60000);
+    if(mins < 1) return 'Just now';
+    if(mins < 60) return mins + ' min' + (mins === 1 ? '' : 's') + ' ago';
+    const hours = Math.floor(mins / 60);
+    if(hours < 24) return hours + ' hr' + (hours === 1 ? '' : 's') + ' ago';
+    const days = Math.floor(hours / 24);
+    return days + ' day' + (days === 1 ? '' : 's') + ' ago';
+  };
+  const hasAny = (hay, needles) => needles.some(n => hay.includes(n));
+  const isApproval = item => ['approval','clearance','authorization','clinical_trial_authorized','license_granted','certification_granted','environmental_approval','product_registration','public_offering_effective'].includes(item.event_type);
+  const isNegative = item => ['rejection','complete_response_letter','recall','safety_warning','withdrawal','suspension'].includes(item.event_type);
+  const sectorText = item => [item.sector,item.product_type,item.title,item.summary,item.why_it_matters].join(' ').toLowerCase();
+  function matchesCategory(item, category) {
+    const t = sectorText(item);
+    const companies = array(item.companies).join(' ').toLowerCase();
+    const combined = t + ' ' + companies;
+    const rules = {
+      biotech: ['biotech','biotechnology','pharma','pharmaceutical','drug','medicine','clinical trial','gene therapy','cell therapy','vaccine','therapeutic','biologic'],
+      software: ['software','artificial intelligence','machine learning','ai-enabled','algorithm','digital health','saas','cybersecurity','medical software','samd'],
+      devices: ['medical device','medical devices','device','510(k)','pma','de novo','implant','diagnostic system'],
+      public: ['ipo','initial public offering','public offering','registration statement','form s-1','form f-1','prospectus','edgar','securities offering'],
+      energy: ['energy','electricity','power plant','hydropower','nuclear','reactor','grid','lng','pipeline','renewable'],
+      aerospace: ['aircraft','aviation','aerospace','type certificate','airworthiness','drone','unmanned aircraft','space launch'],
+      telecom: ['telecom','telecommunications','radio frequency','radiofrequency','fcc','spectrum','wireless','equipment authorization'],
+      chemicals: ['chemical','pesticide','herbicide','fungicide','agrochemical','tsca','substance registration'],
+      finance: ['fintech','financial services','banking','securities','broker-dealer','exchange','payment institution','digital asset'],
+      automotive: ['automotive','vehicle','motor vehicle','emissions','autonomous driving','self-driving','nhtsa']
+    };
+    if(category === 'public') return hasAny(combined, rules.public);
+    return hasAny(combined, rules[category] || []);
   }
   function matchesQuick(item) {
-    const e=item.event_type||'';
-    if (!state.quick) return true;
-    if (state.quick==='high') return Number(item.impact_score||0)>=8;
-    if (state.quick==='approval') return ['approval','clearance','authorization'].includes(e);
-    if (state.quick==='rejection') return ['rejection','complete_response_letter'].includes(e);
-    if (state.quick==='recall') return ['recall','safety_warning','withdrawal','suspension'].includes(e);
-    if (state.quick==='regulatory_change') return ['regulatory_change','consultation','macro_policy'].includes(e);
-    if (state.quick==='bookmarks') return state.bookmarks.has(item.id);
+    const e = item.event_type || '';
+    if(!state.quick) return true;
+    if(state.quick === 'high') return Number(item.impact_score || 0) >= 8;
+    if(state.quick === 'approvals') return isApproval(item);
+    if(state.quick === 'public') return matchesCategory(item,'public');
+    if(state.quick === 'biotech') return matchesCategory(item,'biotech');
+    if(state.quick === 'software') return matchesCategory(item,'software');
+    if(state.quick === 'saved') return state.bookmarks.has(item.id);
     return true;
   }
   function filtered() {
-    const q=els.search.value.trim().toLowerCase();
-    const rows=state.items.filter(item=>{
-      const hay=[item.title,item.summary,item.why_it_matters,item.country,item.agency,item.acronym,item.sector,
-        ...(item.assets_affected||[]),...(item.companies||[]),...(item.tickers||[])].join(' ').toLowerCase();
-      return (!q||hay.includes(q))&&(!els.country.value||item.country===els.country.value)&&
-        (!els.sector.value||item.sector===els.sector.value)&&(!els.event.value||item.event_type===els.event.value)&&matchesQuick(item);
+    const q = els.search.value.trim().toLowerCase();
+    const rows = state.items.filter(item => {
+      const hay = [item.title,item.summary,item.why_it_matters,item.country,item.agency,item.acronym,item.sector,item.product_type,
+        ...array(item.assets_affected),...array(item.companies),...array(item.tickers)].join(' ').toLowerCase();
+      return (!q || hay.includes(q)) && (!els.country.value || item.country === els.country.value) &&
+        (!els.sector.value || String(item.sector || '').toLowerCase() === els.sector.value.toLowerCase()) &&
+        (!els.event.value || item.event_type === els.event.value) && matchesQuick(item);
     });
-    rows.sort((a,b)=>els.sort.value==='impact' ? Number(b.impact_score||0)-Number(a.impact_score||0) : new Date(b.published_at||0)-new Date(a.published_at||0));
+    rows.sort((a,b) => els.sort.value === 'impact' ? Number(b.impact_score || 0) - Number(a.impact_score || 0) : new Date(b.published_at || 0) - new Date(a.published_at || 0));
     return rows;
   }
-  function card(item) {
-    const score=Number(item.impact_score||0), level=score>=8?'high':score>=5?'mid':'low';
-    const approval=['approval','clearance','authorization'].includes(item.event_type);
-    const negative=['rejection','complete_response_letter','recall','safety_warning','withdrawal','suspension'].includes(item.event_type);
-    const tags=[item.event_type&&'<span class="tag '+(approval?'positive':negative?'negative':'')+'">'+esc(pretty(item.event_type))+'</span>',
-      item.decision_status&&'<span class="tag">'+esc(pretty(item.decision_status))+'</span>',item.sector&&'<span class="tag">'+esc(item.sector)+'</span>',
-      item.sentiment&&'<span class="tag">'+esc(item.sentiment)+'</span>',...(item.assets_affected||[]).slice(0,2).map(x=>'<span class="tag">'+esc(x)+'</span>'),
-      ...(item.tickers||[]).slice(0,2).map(x=>'<span class="tag">$'+esc(x.replace(/^\$/,''))+'</span>')].filter(Boolean).join('');
-    const saved=state.bookmarks.has(item.id);
-    return '<article class="signal-card"><div class="card-head"><div><div class="source">'+esc(item.acronym||item.agency||'Official source')+' · '+esc(item.country||'')+'</div><a class="headline" target="_blank" rel="noopener noreferrer" href="'+esc(item.canonical_url)+'">'+esc(item.title)+'</a></div><div class="score '+level+'"><b>'+score+'</b><small>IMPACT</small></div></div>'+
-      '<p class="summary">'+esc(item.summary||'')+'</p>'+(item.why_it_matters?'<p class="why">'+esc(item.why_it_matters)+'</p>':'')+
-      '<div class="card-foot"><div class="tags">'+tags+'</div><div class="foot-right"><time>'+esc(dateText(item.published_at))+'</time><button class="save '+(saved?'saved':'')+'" data-save="'+esc(item.id)+'">'+(saved?'★ Saved':'☆ Save')+'</button></div></div></article>';
+  function followButton(item) {
+    const names = array(item.companies);
+    const tickers = array(item.tickers);
+    if(!names.length && !tickers.length) return '';
+    const name = names[0] || tickers[0];
+    const ticker = tickers[0] || '';
+    const exists = state.watchlist.some(w => (ticker && w.ticker && w.ticker.toLowerCase() === ticker.toLowerCase()) || (w.name && w.name.toLowerCase() === String(name).toLowerCase()));
+    if(exists) return '<span class="follow-company">✓ Following</span>';
+    return '<button class="follow-company" data-follow-name="' + esc(name) + '" data-follow-ticker="' + esc(ticker) + '">+ Follow company</button>';
   }
-  function render() {
-    const rows=filtered();
-    $('metricTotal').textContent=state.items.length.toLocaleString();
-    $('metricHigh').textContent=state.items.filter(x=>Number(x.impact_score||0)>=8).length.toLocaleString();
-    $('metricCountries').textContent=new Set(state.items.map(x=>x.country_code||x.country).filter(Boolean)).size.toLocaleString();
-    $('metricApprovals').textContent=state.items.filter(x=>['approval','clearance','authorization'].includes(x.event_type)).length.toLocaleString();
-    $('resultCount').textContent=rows.length+' publication'+(rows.length===1?'':'s');
-    els.feed.innerHTML=rows.map(card).join('');
-    els.empty.classList.toggle('hidden',rows.length>0);
+  function card(item) {
+    const score = Number(item.impact_score || 0), level = score >= 8 ? 'high' : score >= 5 ? 'mid' : 'low';
+    const event = item.event_type || '';
+    const tags = [
+      event && '<span class="tag ' + (isApproval(item) ? 'positive' : isNegative(item) ? 'negative' : '') + '">' + esc(pretty(event)) + '</span>',
+      item.decision_status && '<span class="tag">' + esc(pretty(item.decision_status)) + '</span>',
+      item.sector && '<span class="tag">' + esc(item.sector) + '</span>',
+      ...array(item.tickers).slice(0,2).map(x => '<span class="tag ticker">$' + esc(String(x).replace(/^\$/,'')) + '</span>')
+    ].filter(Boolean).join('');
+    const saved = state.bookmarks.has(item.id);
+    return '<article class="signal-card"><div class="card-head"><div class="card-main"><div class="source">' + esc(item.acronym || item.agency || 'Official source') + ' · ' + esc(item.country || '') + '</div><a class="headline" target="_blank" rel="noopener noreferrer" href="' + esc(item.canonical_url || '#') + '">' + esc(item.title) + '</a></div><div class="score ' + level + '"><b>' + score + '</b><small>IMPACT</small></div></div>' +
+      (item.summary ? '<p class="summary">' + esc(item.summary) + '</p>' : '') +
+      (item.why_it_matters ? '<p class="why">' + esc(item.why_it_matters) + '</p>' : '') +
+      '<div class="card-foot"><div class="tags">' + tags + '</div><div class="foot-right"><time title="' + esc(dateText(item.published_at)) + '">' + esc(relativeDate(item.published_at)) + '</time><div class="card-actions">' + followButton(item) + '<button class="save ' + (saved ? 'saved' : '') + '" data-save="' + esc(item.id) + '">' + (saved ? '★ Saved' : '☆ Save') + '</button></div></div></div></article>';
+  }
+  function fillFilters() {
+    const old = els.country.value;
+    const countries = [...new Set(state.items.map(x => x.country).filter(Boolean))].sort();
+    els.country.innerHTML = '<option value="">All countries</option>' + countries.map(x => '<option value="' + esc(x) + '">' + esc(x) + '</option>').join('');
+    els.country.value = old;
+  }
+  function renderMetrics() {
+    $('metricTotal').textContent = state.items.length.toLocaleString();
+    $('metricHigh').textContent = state.items.filter(x => Number(x.impact_score || 0) >= 8).length.toLocaleString();
+    $('metricCountries').textContent = new Set(state.items.map(x => x.country_code || x.country).filter(Boolean)).size.toLocaleString();
+    $('metricApprovals').textContent = state.items.filter(isApproval).length.toLocaleString();
+  }
+  function renderFeed() {
+    const rows = filtered();
+    $('resultCount').textContent = rows.length + ' publication' + (rows.length === 1 ? '' : 's');
+    els.feed.innerHTML = rows.map(card).join('');
+    els.empty.classList.toggle('hidden', rows.length > 0);
+  }
+  function saveWatchlist() {
+    localStorage.setItem('govsignal:watchlist', JSON.stringify(state.watchlist));
+  }
+  function addWatch(name, ticker) {
+    name = String(name || '').trim();
+    ticker = String(ticker || '').trim().toUpperCase().replace(/^\$/,'');
+    if(!name && !ticker) return;
+    if(!name) name = ticker;
+    const exists = state.watchlist.some(w => (ticker && w.ticker && w.ticker === ticker) || w.name.toLowerCase() === name.toLowerCase());
+    if(exists) return;
+    state.watchlist.push({name,ticker,addedAt:new Date().toISOString()});
+    saveWatchlist();
+    renderWatchlist();
+  }
+  function renderWatchlist() {
+    const list = $('watchlistList');
+    list.innerHTML = state.watchlist.map((w,i) => '<div class="watch-item"><div class="watch-symbol">' + esc((w.ticker || w.name).slice(0,4).toUpperCase()) + '</div><div class="watch-info"><strong>' + esc(w.name) + '</strong><small>' + (w.ticker ? '$' + esc(w.ticker) + ' · ' : '') + 'Saved on this device</small></div><button class="remove-watch" data-remove-watch="' + i + '">Remove</button></div>').join('');
+    const matches = state.items.filter(item => state.watchlist.some(w => {
+      const ts = array(item.tickers).map(x => String(x).toLowerCase());
+      const cs = array(item.companies).map(x => String(x).toLowerCase());
+      return (w.ticker && ts.includes(w.ticker.toLowerCase())) || cs.some(x => x === w.name.toLowerCase() || x.includes(w.name.toLowerCase()) || w.name.toLowerCase().includes(x));
+    })).sort((a,b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
+    $('watchlistFeed').innerHTML = matches.map(card).join('');
+    $('watchlistEmpty').classList.toggle('hidden', matches.length > 0);
+  }
+  function renderAlertOptions() {
+    $('alertSectorOptions').innerHTML = categories.map(c => '<label class="alert-option"><input type="checkbox" data-alert-category="' + c.id + '" ' + (state.alertPrefs.includes(c.id) ? 'checked' : '') + '><span><strong>' + c.name + '</strong><small>' + c.detail + '</small></span></label>').join('');
+  }
+  function renderAccount() {
+    const automatic = state.sources.filter(s => s.enabled && s.adapter !== 'manual_review').length;
+    const manual = state.sources.filter(s => !s.enabled || s.adapter === 'manual_review').length;
+    $('automatedSourceCount').textContent = automatic.toLocaleString();
+    $('manualSourceCount').textContent = manual.toLocaleString();
+  }
+  function setTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      const active = btn.dataset.tab === tab;
+      btn.classList.toggle('active', active);
+      if(active) btn.setAttribute('aria-current','page'); else btn.removeAttribute('aria-current');
+    });
+    $('feedView').classList.toggle('hidden', !['feed','search'].includes(tab));
+    $('watchlistView').classList.toggle('hidden', tab !== 'watchlist');
+    $('alertsView').classList.toggle('hidden', tab !== 'alerts');
+    $('accountView').classList.toggle('hidden', tab !== 'account');
+    $('feedHeading').innerHTML = tab === 'search' ? 'Search <span>intelligence</span>' : 'Latest official <span>signals</span>';
+    if(tab === 'search') setTimeout(() => els.search.focus(), 30);
+    window.scrollTo({top:0,behavior:'smooth'});
   }
   async function loadFeed() {
-    els.loading.classList.remove('hidden'); els.notice.classList.add('hidden');
-    if (!config.supabaseUrl||!config.supabaseAnonKey) {
+    els.loading.classList.remove('hidden');
+    els.notice.classList.add('hidden');
+    if(!config.supabaseUrl || !config.supabaseAnonKey) {
       els.loading.classList.add('hidden');
-      els.notice.textContent='Database connection is not configured. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in the Render service Environment settings, then redeploy.';
-      els.notice.classList.remove('hidden'); return;
+      els.notice.textContent = 'Database connection is not configured. Add the public Supabase URL and publishable/anon key to the Render build environment, then redeploy.';
+      els.notice.classList.remove('hidden');
+      return;
     }
+    const root = config.supabaseUrl.replace(/\/$/,'');
     try {
-      const url=config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/intelligence_items?select=id,title,canonical_url,summary,published_at,country,country_code,agency,acronym,sector,event_type,decision_status,sentiment,impact_score,why_it_matters,assets_affected,companies,tickers&order=published_at.desc.nullslast&limit=300';
-      const res=await fetch(url,{headers:{apikey:config.supabaseAnonKey},cache:'no-store'});
-      if(!res.ok) throw new Error('Supabase returned HTTP '+res.status);
-      state.items=await res.json(); fillFilters();
-      $('lastUpdated').textContent='Updated '+new Date().toLocaleTimeString();
-    } catch(e) { els.notice.textContent='Could not load the feed: '+e.message; els.notice.classList.remove('hidden'); }
-    finally { els.loading.classList.add('hidden'); render(); }
+      const fields = 'id,title,canonical_url,summary,published_at,country,country_code,agency,acronym,sector,product_type,event_type,decision_status,sentiment,impact_score,why_it_matters,assets_affected,companies,tickers,is_investment_relevant,analysis_status';
+      const url = root + '/rest/v1/intelligence_items?select=' + fields + '&analysis_status=eq.complete&order=published_at.desc.nullslast&limit=500';
+      const res = await fetch(url,{headers:{apikey:config.supabaseAnonKey},cache:'no-store'});
+      if(!res.ok) throw new Error('Supabase returned HTTP ' + res.status);
+      state.items = await res.json();
+      fillFilters();
+      renderMetrics();
+      $('lastUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+      $('updatedClock').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    } catch(e) {
+      els.notice.textContent = 'Could not load the feed: ' + e.message + '. Check the network connection and public database permissions.';
+      els.notice.classList.remove('hidden');
+    } finally {
+      els.loading.classList.add('hidden');
+      renderFeed();
+      renderWatchlist();
+    }
   }
-  document.querySelectorAll('.chip').forEach(btn=>btn.addEventListener('click',()=>{
-    state.quick=btn.dataset.quick||'';document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active',x===btn));render();
+  async function loadSources() {
+    if(!config.supabaseUrl || !config.supabaseAnonKey) return;
+    try {
+      const root = config.supabaseUrl.replace(/\/$/,'');
+      const res = await fetch(root + '/rest/v1/source_registry?select=id,enabled,adapter&limit=500',{headers:{apikey:config.supabaseAnonKey},cache:'no-store'});
+      if(res.ok) { state.sources = await res.json(); renderAccount(); }
+    } catch (_) {}
+  }
+
+  document.querySelectorAll('.nav-item,[data-tab="account"].icon-button').forEach(btn => btn.addEventListener('click', () => setTab(btn.dataset.tab)));
+  document.querySelectorAll('.chip').forEach(btn => btn.addEventListener('click', () => {
+    state.quick = btn.dataset.quick || '';
+    document.querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === btn));
+    renderFeed();
   }));
-  [els.search,els.country,els.sector,els.event,els.sort].forEach(el=>el.addEventListener('input',render));
+  [els.search,els.country,els.sector,els.event,els.sort].forEach(el => el.addEventListener('input',renderFeed));
   $('refreshBtn').addEventListener('click',loadFeed);
-  $('clearFiltersBtn').addEventListener('click',()=>{els.search.value='';els.country.value='';els.sector.value='';els.event.value='';els.sort.value='newest';state.quick='';document.querySelectorAll('.chip').forEach((x,i)=>x.classList.toggle('active',i===0));render();});
-  els.feed.addEventListener('click',e=>{
-    const btn=e.target.closest('[data-save]');if(!btn)return;const id=btn.dataset.save;
-    if(state.bookmarks.has(id))state.bookmarks.delete(id);else state.bookmarks.add(id);
-    localStorage.setItem('govsignal:bookmarks',JSON.stringify([...state.bookmarks]));render();
+  $('clearFiltersBtn').addEventListener('click',() => {
+    els.search.value=''; els.country.value=''; els.sector.value=''; els.event.value=''; els.sort.value='newest'; state.quick='';
+    document.querySelectorAll('.chip').forEach((x,i) => x.classList.toggle('active',i===0));
+    renderFeed();
   });
-  if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+  els.feed.addEventListener('click',e => {
+    const save = e.target.closest('[data-save]');
+    const follow = e.target.closest('[data-follow-name]');
+    if(save) {
+      const id = save.dataset.save;
+      if(state.bookmarks.has(id)) state.bookmarks.delete(id); else state.bookmarks.add(id);
+      localStorage.setItem('govsignal:bookmarks',JSON.stringify([...state.bookmarks]));
+      renderFeed();
+    }
+    if(follow) addWatch(follow.dataset.followName,follow.dataset.followTicker);
+  });
+  $('watchlistFeed').addEventListener('click',e => {
+    const save = e.target.closest('[data-save]');
+    const follow = e.target.closest('[data-follow-name]');
+    if(save) {
+      const id = save.dataset.save;
+      if(state.bookmarks.has(id)) state.bookmarks.delete(id); else state.bookmarks.add(id);
+      localStorage.setItem('govsignal:bookmarks',JSON.stringify([...state.bookmarks]));
+      renderWatchlist();
+    }
+    if(follow) addWatch(follow.dataset.followName,follow.dataset.followTicker);
+  });
+  $('watchlistForm').addEventListener('submit',e => {
+    e.preventDefault();
+    const value = $('watchInput').value.trim();
+    if(!value) return;
+    if(/^[A-Z][A-Z0-9.\-]{0,9}$/.test(value.toUpperCase())) addWatch(value.toUpperCase(),value.toUpperCase());
+    else addWatch(value,'');
+    $('watchInput').value='';
+  });
+  $('watchlistList').addEventListener('click',e => {
+    const btn = e.target.closest('[data-remove-watch]');
+    if(!btn) return;
+    state.watchlist.splice(Number(btn.dataset.removeWatch),1);
+    saveWatchlist();
+    renderWatchlist();
+  });
+  $('alertSectorOptions').addEventListener('change',e => {
+    const input = e.target.closest('[data-alert-category]');
+    if(!input) return;
+    if(input.checked && !state.alertPrefs.includes(input.dataset.alertCategory)) state.alertPrefs.push(input.dataset.alertCategory);
+    if(!input.checked) state.alertPrefs = state.alertPrefs.filter(x => x !== input.dataset.alertCategory);
+    localStorage.setItem('govsignal:alertPrefs',JSON.stringify(state.alertPrefs));
+    $('alertPreferenceNote').textContent = 'Saved on this device: ' + state.alertPrefs.length + ' sector preferences selected. Personalised server-side push filtering by these selections is not yet connected.';
+  });
+  if('serviceWorker' in navigator) window.addEventListener('load',() => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  renderAlertOptions();
+  renderWatchlist();
   loadFeed();
+  loadSources();
 })();
