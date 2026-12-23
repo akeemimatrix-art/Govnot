@@ -62,7 +62,7 @@ AI_SCHEMA: dict[str, Any] = {
                     "ticker": {"type": "STRING"},
                     "exchange": {"type": "STRING"},
                     "listing_status": {"type": "STRING", "enum": ["public", "private", "subsidiary", "unknown"]},
-                    "relationship": {"type": "STRING", "enum": ["direct_issuer", "competitor", "supplier", "customer", "partner", "sector_peer", "asset_or_index", "other"]},
+                    "relationship": {"type": "STRING", "enum": ["direct_issuer", "parent_company", "competitor", "supplier", "customer", "partner", "sector_peer", "asset_or_index", "other"]},
                     "direction": {"type": "STRING", "enum": ["positive", "negative", "mixed", "unclear"]},
                     "mechanism": {"type": "STRING"},
                     "evidence_basis": {"type": "STRING", "enum": ["named_in_publication", "clearly_identified", "sector_level_only", "unconfirmed"]},
@@ -392,8 +392,9 @@ Sentiment is the likely direction for the most directly affected issuer/asset, n
 INVESTOR-FOCUSED STOCK MAPPING IS REQUIRED:
 - Identify the listed company that is the direct applicant, sponsor, manufacturer, operator or issuer if the official publication names it. Add its stock to stock_implications when it is publicly traded and the listing is confidently identifiable.
 - You may add a competitor, supplier, customer or sector peer only when the relationship is well supported by the publication or clearly established facts. Mark it as indirect; do not imply that the regulator acted on that company.
-- For every stock_implications entry provide the company, ticker, exchange, listing_status, relationship, direction, mechanism, evidence_basis and confidence. The direction is a plausible fundamental exposure, NOT a stock-price forecast.
-- Only provide a ticker and exchange when you are highly confident the exact legal/company name maps to the correct currently listed issuer. Prefer an empty ticker and exchange over a guess. Never invent a ticker. A subsidiary's parent is not automatically the issuer; explain the relationship.
+- For every stock_implications entry, the company field must name the actual listed company whose shares are being discussed. Provide ticker, exchange, listing_status, relationship, direction, mechanism, evidence_basis and confidence. The direction is a plausible fundamental exposure, NOT a stock-price forecast.
+- Only provide a ticker and exchange when you are highly confident the exact legal/company name maps to the correct listed issuer. Prefer an empty ticker and exchange over a guess. Never invent a ticker.
+- If the official applicant/manufacturer is a subsidiary that is not separately listed, do not label the subsidiary as a public stock. You may map the publicly listed parent only if the ownership link is confidently known: set company to the listed parent, relationship to parent_company, and explain the named subsidiary in the mechanism. If the parent relationship is uncertain, leave the ticker and exchange empty and describe the applicant without implying it is listed.
 - Use evidence_basis "named_in_publication" for a company directly named in the source, "clearly_identified" for a reliable identity match, "sector_level_only" when describing broad industry effects without an identifiable issuer, and "unconfirmed" when the link is uncertain. Do not put an unconfirmed or sector-only company into a ticker-specific recommendation.
 - Explain how the event could affect financial expectations: product revenue or addressable market, time-to-market, market share, pricing, reimbursement, costs/margins, legal or regulatory risk, capital expenditure, project viability, financing or competitive pressure. State the causal chain, not just "bullish" or "bearish".
 - In market_impact_summary give a concise 2–4 sentence explanation of the most relevant potential company/sector exposure and the main counter-risk or uncertainty. In market_move_drivers provide 1–6 concrete, evidence-linked drivers.
@@ -434,7 +435,7 @@ def clean_stock_implications(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         return []
     allowed_listing = {"public", "private", "subsidiary", "unknown"}
-    allowed_relationship = {"direct_issuer", "competitor", "supplier", "customer", "partner", "sector_peer", "asset_or_index", "other"}
+    allowed_relationship = {"direct_issuer", "parent_company", "competitor", "supplier", "customer", "partner", "sector_peer", "asset_or_index", "other"}
     allowed_direction = {"positive", "negative", "mixed", "unclear"}
     allowed_evidence = {"named_in_publication", "clearly_identified", "sector_level_only", "unconfirmed"}
     cleaned: list[dict[str, Any]] = []
