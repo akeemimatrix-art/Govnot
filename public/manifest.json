@@ -1,10 +1,12 @@
 {
-  "name": "GovSignal — Government Intelligence",
+  "name": "GovSignal — Global Regulatory & Policy Watch",
   "short_name": "GovSignal",
-  "description": "Official government and regulatory intelligence research feed.",
+  "description": "Official approvals, licences, certifications and public-market intelligence.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#07111f",
-  "theme_color": "#07111f",
-  "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
+  "background_color": "#fbfaf6",
+  "theme_color": "#fbfaf6",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
 }
