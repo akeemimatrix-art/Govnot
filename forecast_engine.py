@@ -204,12 +204,12 @@ def company_name_aliases(name: str) -> list[str]:
         str(name or "").lower(),
     )
     value = re.sub(r"[^a-z0-9 ]+", " ", value)
-    words = [x for x in value.split() if len(x) >= 4]
-    aliases: list[str] = []
+    words = [x for x in value.split() if x]
+    # Keep multiword legal names together; matching a stray word like "scientific"
+    # or "healthcare" would create false company links.
     if len(words) >= 2:
-        aliases.append(" ".join(words[:2]))
-    aliases.extend(words)
-    return list(dict.fromkeys(aliases))
+        return [" ".join(words[:2]), " ".join(words)]
+    return [words[0]] if words and len(words[0]) >= 4 else []
 
 
 def market_matches_companies(market: dict[str, Any], company_index: dict[str, dict[str, Any]], ticker_to_items: dict[str, set[str]]) -> dict[str, Any]:
@@ -362,6 +362,8 @@ def store_polymarket_observations(
         market["best_yes_bid"] = bid
         market["best_yes_ask"] = ask
         market["spread_pct"] = spread
+        if market.get("yes_probability_pct") is None and bid is not None and ask is not None:
+            market["yes_probability_pct"] = round(((bid + ask) / 2) * 100, 2)
         market["observed_at"] = now_utc().isoformat()
         market.pop("token_ids", None)
         try:
