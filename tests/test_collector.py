@@ -15,6 +15,7 @@ from forecast_engine import (
     parse_option_contract,
     parse_poly_market,
     probability_distribution,
+    company_name_aliases,
 )
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime
@@ -171,6 +172,20 @@ class CollectorUtilityTests(unittest.TestCase):
         self.assertEqual(market["yes_probability_pct"], 64.0)
         self.assertEqual(market["liquidity_usd"], 25000)
         self.assertIsNone(parse_poly_market({"id":"x","active":False,"closed":True}))
+
+
+    def test_polymarket_company_matching_uses_full_name_aliases(self):
+        company_index = {"BSC": {"company":"Boston Scientific Corporation"}}
+        matched = market_matches_companies(
+            {"question":"Will Boston Scientific receive approval for a device?", "description":""},
+            company_index, {"BSC":{"item-9"}}
+        )
+        self.assertEqual(matched["matched_tickers"], ["BSC"])
+        weak = market_matches_companies(
+            {"question":"Will scientific research get funding?", "description":""},
+            company_index, {"BSC":{"item-9"}}
+        )
+        self.assertEqual(weak["matched_tickers"], [])
 
     def test_polymarket_match_requires_ticker_or_company_name(self):
         company_index = {"EXMP": {"company":"Example Therapeutics"}}
