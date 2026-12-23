@@ -9,7 +9,7 @@ GovSignal monitors official government announcements and regulatory decisions, e
 ## What is included
 
 - Official-source registry for the 22 medicine/device regulators in the supplied list.
-- Working collectors for the US Federal Register FDA notices, FDA openFDA Drugs@FDA/510(k)/PMA datasets, EMA RSS feeds, and the UK MHRA GOV.UK Atom feed.
+- Working collectors for official FDA, EMA, MHRA, Australian TGA, and Health Canada feeds, including approval/decision notices and safety actions.
 - A conservative source policy: agencies without a confirmed machine-readable feed/API are registered but disabled until their endpoint and terms are checked. We do not pretend every regulator has a public RSS/API.
 - Gemini structured-output analysis for country, regulator, sector, event type, approval/denial/safety action, impact score, sentiment, affected assets, companies/tickers, and a concise explanation.
 - Supabase Postgres schema with public read-only dashboard access and service-role-only writes.
@@ -98,8 +98,10 @@ The scheduled collector runs every four hours. GitHub scheduled jobs use UTC and
 - FDA openFDA Drugs@FDA submissions, 510(k) clearances, and PMA decisions.
 - EMA RSS news and new human medicines.
 - MHRA GOV.UK Atom feed.
+- Australia TGA RSS regulatory decision notices and market actions.
+- Health Canada Drug Products RSS and health-product recalls/safety alerts.
 
-The remaining agencies are listed with official websites and approval/database pages where identified, but are disabled until a robust feed/API adapter is verified. Some regulators publish PDF lists or searchable web applications rather than RSS/API feeds. Those should be integrated with agency-specific parsers and tested against the agency's publication terms; a generic RSS URL must not be guessed.
+The other 17 agencies remain listed with official websites and approval/database pages where identified, but are disabled until a robust feed/API adapter is verified. Some regulators publish PDF lists or searchable web applications rather than RSS/API feeds. Those should be integrated with agency-specific parsers and tested against the agency's publication terms; a generic RSS URL must not be guessed.
 
 These bodies are not all identical legal equivalents of the US FDA. Some are national competent authorities, some have narrower product mandates, and the EMA operates EU-wide centralised procedures alongside national systems. GovSignal records the authority and jurisdiction for each publication rather than assuming all 22 agencies use the same approval process.
 
