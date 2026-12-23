@@ -204,18 +204,16 @@ def company_name_aliases(name: str) -> list[str]:
         str(name or "").lower(),
     )
     value = re.sub(r"[^a-z0-9 ]+", " ", value)
-    words = [x for x in value.split() if x]
-    # Keep multiword issuers intact. Never match a single surname/sector word
-    # (e.g. "Edwards") to an unrelated person or sports market.
+    words = [x for x in value.split() if x and x not in {"and", "the"}]
+    # For prediction markets, require a complete, distinctive multiword issuer
+    # name. A single surname/brand word such as Abbott or Johnson is ambiguous.
     if len(words) >= 2:
         return list(dict.fromkeys([" ".join(words[:2]), " ".join(words)]))
-    return [words[0]] if words and len(words[0]) >= 5 else []
-
-
+    return []
 def market_matches_companies(market: dict[str, Any], company_index: dict[str, dict[str, Any]], ticker_to_items: dict[str, set[str]]) -> dict[str, Any]:
+    # Descriptions can contain unrelated examples; match only the actual question and slug.
     text = " ".join([
         market.get("question") or "",
-        market.get("description") or "",
         market.get("slug") or "",
     ]).lower()
     tickers: list[str] = []
