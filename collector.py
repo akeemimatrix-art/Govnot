@@ -42,8 +42,8 @@ AI_SCHEMA: dict[str, Any] = {
         "country": {"type": "STRING"},
         "sector": {"type": "STRING"},
         "product_type": {"type": "STRING"},
-        "event_type": {"type": "STRING", "enum": ["approval", "clearance", "authorization", "rejection", "complete_response_letter", "recall", "safety_warning", "withdrawal", "suspension", "regulatory_change", "consultation", "funding", "macro_policy", "other"]},
-        "decision_status": {"type": "STRING", "enum": ["approved", "cleared", "authorized", "rejected", "not_approved", "under_review", "recalled", "suspended", "withdrawn", "proposed", "not_applicable", "unclear"]},
+        "event_type": {"type": "STRING", "enum": ["approval", "clearance", "authorization", "rejection", "complete_response_letter", "recall", "safety_warning", "withdrawal", "suspension", "regulatory_change", "consultation", "funding", "macro_policy", "clinical_trial_authorized", "public_offering_filed", "public_offering_effective", "license_granted", "certification_granted", "environmental_approval", "product_registration", "other"]},
+        "decision_status": {"type": "STRING", "enum": ["approved", "cleared", "authorized", "rejected", "not_approved", "under_review", "recalled", "suspended", "withdrawn", "proposed", "filed", "effective", "granted", "conditionally_approved", "expired", "renewed", "not_applicable", "unclear"]},
         "impact_score": {"type": "INTEGER", "minimum": 1, "maximum": 10},
         "sentiment": {"type": "STRING", "enum": ["Bullish", "Bearish", "Neutral"]},
         "why_it_matters": {"type": "STRING"},
@@ -355,9 +355,11 @@ def analyse_article(article: Article, client: genai.Client, model: str) -> dict[
         f"Article text: {article.body_text[:10000]}",
         f"Official URL: {article.url}",
     ])
-    prompt = f"""You are a cautious institutional research analyst reviewing an official government or regulator publication.
+    prompt = f"""You are a cautious institutional research analyst reviewing an official government, regulator, securities filing, certification body, or licensing authority publication.
 
-Analyse only the evidence below. Do not invent facts, approval outcomes, named companies, or stock tickers. If a ticker is not explicitly identified or highly certain from the exact company and exchange context in the article, return an empty tickers list. Distinguish an approval/clearance from a proposed action, consultation, safety notice, recall, or administrative update. Do not infer that an announcement will move a stock price. Score potential research materiality, not expected returns.
+Cover market-entry and public-company catalysts across biotech and pharmaceuticals; medical devices and regulated software/AI; public offerings and IPOs; finance and fintech; telecom and radio hardware; aerospace and aviation; energy and nuclear; chemicals and agriculture; automotive and mobility; and other regulated sectors. Identify named issuers, sponsors, applicants, products, projects and tickers only when supported by the evidence. If a ticker is not explicitly identified or highly certain from the exact company and exchange context, return an empty tickers list.
+
+Distinguish a filing or application from a decision. In particular, a public-offering registration statement being filed is not the same as being declared effective; an application receipt, consultation, clinical-trial registry entry, company registration, establishment listing or preliminary permit is not final product approval or a licence to operate. A general-purpose software release should not be described as requiring pre-market approval unless the source supports a regulated use or product category. Medical-purpose software may be regulated as a medical device depending on its intended use and applicable law. Record the precise milestone, jurisdiction and conditions. Do not invent facts or approvals, and do not infer that an announcement will move a stock price. Score potential research materiality, not expected returns.
 
 Impact score guide:
 1-3: routine or narrow administrative item; 4-5: relevant to a niche product/company; 6-7: meaningful product, company, or sector development; 8-9: potentially material approval/rejection, major safety action, policy shift, or broad market impact; 10: exceptional, system-wide or landmark event. Give low scores when a source headline is vague or lacks decision details.
