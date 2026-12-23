@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from collector import AI_SCHEMA, clean_stock_implications, get_max_new_items_per_source, is_new_alert_candidate, is_transient_ai_error
 from company_activity_collector import parse_ticker_master, recent_filings, sec_filing_url
+from company_activity_enrichment import get_study_record, sponsor_match
 from forecast_engine import (
     historical_forward_probabilities,
     jaccard_similarity,
@@ -235,6 +236,39 @@ class CollectorUtilityTests(unittest.TestCase):
             "primary_document":"aapl-20261223.htm"
         })
         self.assertEqual(url, "https://www.sec.gov/Archives/edgar/data/320193/000032019326000123/aapl-20261223.htm")
+
+
+    def test_clinical_trials_parser_extracts_sponsor_phase_and_status(self):
+        study = {
+            "protocolSection": {
+                "identificationModule": {"nctId":"NCT01234567","briefTitle":"Example Study"},
+                "statusModule": {
+                    "overallStatus":"RECRUITING",
+                    "studyStatusDateStruct":{"date":"2026-12-22"},
+                    "studyFirstPostDateStruct":{"date":"2026-10-01"},
+                    "startDateStruct":{"date":"2026-10-15"},
+                    "primaryCompletionDateStruct":{"date":"2027-05"},
+                    "completionDateStruct":{"date":"2027-12"},
+                },
+                "sponsorCollaboratorsModule":{"leadSponsor":{"name":"Example Therapeutics, Inc."}},
+                "designModule":{"phases":["PHASE2"],"studyType":"INTERVENTIONAL"},
+                "conditionsModule":{"conditions":["Rare disease"]},
+                "armsInterventionsModule":{"interventions":[{"name":"EX-101"}]},
+                "descriptionModule":{"briefSummary":"Study summary"}
+            },
+            "hasResults":False
+        }
+        parsed=get_study_record(study)
+        self.assertEqual(parsed["nct_id"],"NCT01234567")
+        self.assertEqual(parsed["status"],"RECRUITING")
+        self.assertEqual(parsed["sponsor"],"Example Therapeutics, Inc.")
+        self.assertIn("PHASE2",parsed["phases"])
+        self.assertFalse(parsed["has_results"])
+
+    def test_company_activity_sponsor_matching_requires_multiple_words(self):
+        self.assertTrue(sponsor_match("Example Therapeutics Inc","Example Therapeutics, Inc."))
+        self.assertFalse(sponsor_match("Edwards Lifesciences","Anthony Edwards Basketball Foundation"))
+        self.assertFalse(sponsor_match("Novo Nordisk","Nordisk Research Group"))
 
     def test_stock_implications_require_confident_public_ticker_mapping(self):
         rows = clean_stock_implications([
