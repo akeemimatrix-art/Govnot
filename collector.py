@@ -42,7 +42,7 @@ AI_SCHEMA: dict[str, Any] = {
         "country": {"type": "STRING"},
         "sector": {"type": "STRING"},
         "product_type": {"type": "STRING"},
-        "event_type": {"type": "STRING", "enum": ["approval", "clearance", "authorization", "rejection", "complete_response_letter", "recall", "safety_warning", "withdrawal", "suspension", "regulatory_change", "consultation", "funding", "macro_policy", "clinical_trial_authorized", "public_offering_filed", "public_offering_effective", "license_granted", "certification_granted", "environmental_approval", "product_registration", "other"]},
+        "event_type": {"type": "STRING", "enum": ["approval", "clearance", "authorization", "rejection", "complete_response_letter", "recall", "safety_warning", "withdrawal", "suspension", "regulatory_change", "consultation", "funding", "macro_policy", "clinical_trial_authorized", "clinical_trial_status_change", "public_offering_filed", "public_offering_effective", "license_granted", "certification_granted", "environmental_approval", "product_registration", "other"]},
         "decision_status": {"type": "STRING", "enum": ["approved", "cleared", "authorized", "rejected", "not_approved", "under_review", "recalled", "suspended", "withdrawn", "proposed", "filed", "effective", "granted", "conditionally_approved", "expired", "renewed", "not_applicable", "unclear"]},
         "impact_score": {"type": "INTEGER", "minimum": 1, "maximum": 10},
         "sentiment": {"type": "STRING", "enum": ["Bullish", "Bearish", "Neutral"]},
