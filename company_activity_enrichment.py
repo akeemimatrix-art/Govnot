@@ -103,7 +103,13 @@ def mark_source_error(db: Any, source_id: str, error: str) -> None:
 
 
 def normalised_name(value: str) -> str:
-    return " ".join(str(value or "").lower().replace("&", "and").split())
+    text = str(value or "").lower().replace("&", " and ")
+    text = re.sub(r"[^a-z0-9 ]+", " ", text)
+    words = [
+        word for word in text.split()
+        if word not in {"inc", "incorporated", "corporation", "corp", "company", "co", "limited", "ltd", "plc", "ag", "sa", "nv"}
+    ]
+    return " ".join(words)
 
 
 def sponsor_match(company: str, sponsor: str) -> bool:
