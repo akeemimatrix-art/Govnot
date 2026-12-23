@@ -52,6 +52,13 @@ AI_SCHEMA: dict[str, Any] = {
         "tickers": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 8},
         "market_impact_summary": {"type": "STRING"},
         "market_move_drivers": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 6},
+        "catalyst_forecast_status": {"type": "STRING", "enum": ["forecastable", "resolved", "unforecastable"]},
+        "catalyst_forecast_question": {"type": "STRING"},
+        "catalyst_probability_pct": {"type": "INTEGER", "minimum": 0, "maximum": 100},
+        "catalyst_probability_horizon_days": {"type": "INTEGER", "minimum": 0, "maximum": 365},
+        "catalyst_probability_confidence_pct": {"type": "INTEGER", "minimum": 0, "maximum": 100},
+        "catalyst_probability_rationale": {"type": "STRING"},
+        "catalyst_probability_drivers": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 6},
         "stock_implications": {
             "type": "ARRAY",
             "maxItems": 6,
@@ -74,7 +81,7 @@ AI_SCHEMA: dict[str, Any] = {
         "is_investment_relevant": {"type": "BOOLEAN"},
         "confidence": {"type": "NUMBER", "minimum": 0, "maximum": 1}
     },
-    "required": ["country", "sector", "product_type", "event_type", "decision_status", "impact_score", "sentiment", "why_it_matters", "assets_affected", "companies", "tickers", "market_impact_summary", "market_move_drivers", "stock_implications", "is_investment_relevant", "confidence"]
+    "required": ["country", "sector", "product_type", "event_type", "decision_status", "impact_score", "sentiment", "why_it_matters", "assets_affected", "companies", "tickers", "market_impact_summary", "market_move_drivers", "catalyst_forecast_status", "catalyst_forecast_question", "catalyst_probability_pct", "catalyst_probability_horizon_days", "catalyst_probability_confidence_pct", "catalyst_probability_rationale", "catalyst_probability_drivers", "stock_implications", "is_investment_relevant", "confidence"]
 }
 
 @dataclass
@@ -401,6 +408,14 @@ INVESTOR-FOCUSED STOCK MAPPING IS REQUIRED:
 - If the notice contains no identifiable public issuer, leave stock_implications empty and explicitly say so in market_impact_summary. Explain any sector-wide channel separately; never force a ticker into the result.
 - Do not tell the user to buy, sell or short. Do not claim that an approval guarantees share-price appreciation or that a rejection guarantees a decline. Market reactions depend on expectations, valuation, financing, competition and other news.
 
+EVENT PROBABILITY IS A DIFFERENT FORECAST FROM STOCK-PRICE MOVEMENT:
+- Set catalyst_forecast_status to "resolved" when the precise event in this notice has already happened (e.g. an approval was granted, a recall issued, or an offering became effective). Do not assign a future probability to an event that is already resolved.
+- Set it to "forecastable" only when the evidence describes a specific, unresolved, binary future milestone for a named company/product/project (e.g. whether a pending application will be approved). Write that question in a way that can later be marked yes or no.
+- For an unresolved event, estimate catalyst_probability_pct from the official evidence, the procedural stage, known review timelines, disclosed risks, and historical base rates only when the evidence actually supports them. Do not invent a base rate. Give a 0–100 estimate, a horizon from 1 to 365 days, a 0–100 confidence measure, and the main evidence. A forecast is a model judgement, not a fact.
+- If the source does not support a measurable future event, set status to "unforecastable", probability and horizon to 0, and say why. Do not invent a future deadline merely to fill the fields.
+- catalyst_probability_pct means probability the named event happens within the stated horizon. It is NOT the probability the stock price rises.
+- Do not use Polymarket or other prediction-market prices as if they were your own probability. Those are stored separately as market consensus.
+
 Evidence:
 {evidence}
 """
@@ -423,6 +438,17 @@ Evidence:
         "tickers": clean_list(result.get("tickers")),
         "market_impact_summary": str(result.get("market_impact_summary") or "No market-impact assessment was returned.")[:2_000],
         "market_move_drivers": clean_list(result.get("market_move_drivers"))[:6],
+        "catalyst_forecast_status": (
+            result.get("catalyst_forecast_status")
+            if result.get("catalyst_forecast_status") in {"forecastable", "resolved", "unforecastable"}
+            else "unforecastable"
+        ),
+        "catalyst_forecast_question": str(result.get("catalyst_forecast_question") or "")[:700],
+        "catalyst_probability_pct": max(0, min(100, int(result.get("catalyst_probability_pct", 0) or 0))),
+        "catalyst_probability_horizon_days": max(0, min(365, int(result.get("catalyst_probability_horizon_days", 0) or 0))),
+        "catalyst_probability_confidence_pct": max(0, min(100, int(result.get("catalyst_probability_confidence_pct", 0) or 0))),
+        "catalyst_probability_rationale": str(result.get("catalyst_probability_rationale") or "")[:1_500],
+        "catalyst_probability_drivers": clean_list(result.get("catalyst_probability_drivers"))[:6],
         "stock_implications": clean_stock_implications(result.get("stock_implications")),
         "is_investment_relevant": bool(result.get("is_investment_relevant", False)),
         "ai_confidence": confidence,
@@ -649,6 +675,13 @@ def article_base_row(article: Article, digest: str) -> dict[str, Any]:
         "stock_implications": [],
         "market_analysis_status": "pending",
         "market_analysis_error": None,
+        "catalyst_forecast_status": "pending",
+        "catalyst_forecast_question": None,
+        "catalyst_probability_pct": None,
+        "catalyst_probability_horizon_days": None,
+        "catalyst_probability_confidence_pct": None,
+        "catalyst_probability_rationale": None,
+        "catalyst_probability_drivers": [],
         "raw_metadata": article.raw_metadata or {},
         "content_hash": digest,
         "updated_at": utc_now().isoformat(),
@@ -691,6 +724,14 @@ def complete_pending_article(db: Client, article: Article, analysis: dict[str, A
         "market_analysis_status": "complete",
         "market_analysis_error": None,
         "market_analysis_updated_at": utc_now().isoformat(),
+        "catalyst_forecast_status": analysis["catalyst_forecast_status"],
+        "catalyst_forecast_question": analysis["catalyst_forecast_question"] or None,
+        "catalyst_probability_pct": analysis["catalyst_probability_pct"] if analysis["catalyst_forecast_status"] == "forecastable" else None,
+        "catalyst_probability_horizon_days": analysis["catalyst_probability_horizon_days"] if analysis["catalyst_forecast_status"] == "forecastable" else None,
+        "catalyst_probability_confidence_pct": analysis["catalyst_probability_confidence_pct"] if analysis["catalyst_forecast_status"] == "forecastable" else None,
+        "catalyst_probability_rationale": analysis["catalyst_probability_rationale"] or None,
+        "catalyst_probability_drivers": analysis["catalyst_probability_drivers"],
+        "catalyst_forecast_updated_at": utc_now().isoformat(),
         "analysis_status": "complete",
         "analysis_error": None,
         "content_hash": digest,
@@ -721,6 +762,14 @@ def persist_article(db: Client, article: Article, analysis: dict[str, Any], dige
         "market_analysis_status": "complete",
         "market_analysis_error": None,
         "market_analysis_updated_at": utc_now().isoformat(),
+        "catalyst_forecast_status": analysis["catalyst_forecast_status"],
+        "catalyst_forecast_question": analysis["catalyst_forecast_question"] or None,
+        "catalyst_probability_pct": analysis["catalyst_probability_pct"] if analysis["catalyst_forecast_status"] == "forecastable" else None,
+        "catalyst_probability_horizon_days": analysis["catalyst_probability_horizon_days"] if analysis["catalyst_forecast_status"] == "forecastable" else None,
+        "catalyst_probability_confidence_pct": analysis["catalyst_probability_confidence_pct"] if analysis["catalyst_forecast_status"] == "forecastable" else None,
+        "catalyst_probability_rationale": analysis["catalyst_probability_rationale"] or None,
+        "catalyst_probability_drivers": analysis["catalyst_probability_drivers"],
+        "catalyst_forecast_updated_at": utc_now().isoformat(),
         "analysis_status": "complete",
         "analysis_error": None,
     })
@@ -804,7 +853,7 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                     assert db is not None and ai_client is not None
                     existing = (
                         db.table("intelligence_items")
-                        .select("id,analysis_status,market_analysis_status,notification_sent_at")
+                        .select("id,analysis_status,market_analysis_status,catalyst_forecast_status,notification_sent_at")
                         .eq("canonical_url", article.url)
                         .limit(1)
                         .execute()
@@ -814,6 +863,7 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                         if (
                             existing_row.get("analysis_status") == "complete"
                             and existing_row.get("market_analysis_status") == "complete"
+                            and existing_row.get("catalyst_forecast_status") in {"forecastable", "resolved", "unforecastable"}
                         ):
                             continue
 
