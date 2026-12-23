@@ -74,6 +74,10 @@ create index if not exists intelligence_items_sector_idx
   on public.intelligence_items (sector, published_at desc nulls last);
 create index if not exists intelligence_items_event_type_idx
   on public.intelligence_items (event_type, published_at desc nulls last);
+create index if not exists intelligence_items_market_analysis_status_idx
+  on public.intelligence_items (market_analysis_status, published_at desc nulls last);
+create index if not exists intelligence_items_stock_implications_gin_idx
+  on public.intelligence_items using gin (stock_implications);
 
 create table if not exists public.macro_observations (
   id uuid primary key default gen_random_uuid(),
