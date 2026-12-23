@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'config/sources.json'
+      - 'collector.py'
   workflow_dispatch:
   schedule:
     - cron: '0 */4 * * *'
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -43,5 +44,6 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           OPENFDA_API_KEY: ${{ secrets.OPENFDA_API_KEY }}
           MAX_AGE_DAYS: '14'
+          MAX_NEW_ITEMS_PER_SOURCE: '5'
           ALERT_IMPACT_THRESHOLD: '8'
         run: python collector.py
