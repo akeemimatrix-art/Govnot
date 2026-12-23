@@ -54,7 +54,6 @@ class CollectorUtilityTests(unittest.TestCase):
         sources = json.loads(config_path.read_text(encoding="utf-8"))
         by_id = {source["id"]: source for source in sources}
         expected = {
-            "us_sec_public_offerings",
             "us_fcc_equipment_authorization",
             "us_faa_aircraft_certification",
             "us_epa_pesticide_registration",
@@ -67,6 +66,23 @@ class CollectorUtilityTests(unittest.TestCase):
             self.assertFalse(by_id[source_id]["enabled"])
             self.assertEqual(by_id[source_id]["adapter"], "manual_review")
             self.assertTrue(by_id[source_id]["allowed_domains"])
+
+    def test_sec_offering_feeds_are_enabled_and_form_filtered(self):
+        config_path = Path(__file__).resolve().parents[1] / "config" / "sources.json"
+        sources = json.loads(config_path.read_text(encoding="utf-8"))
+        by_id = {source["id"]: source for source in sources}
+        forms = {
+            "us_sec_public_offerings": "type=S-1",
+            "us_sec_foreign_ipo_f1": "type=F-1",
+            "us_sec_s1_amendments": "type=S-1%2FA",
+            "us_sec_effectiveness_notices": "type=EFFECT",
+        }
+        for source_id, form_filter in forms.items():
+            source = by_id[source_id]
+            self.assertTrue(source["enabled"])
+            self.assertEqual(source["adapter"], "rss")
+            self.assertIn(form_filter, source["source_url"])
+            self.assertIn("sec.gov", source["allowed_domains"])
 
     def test_analysis_schema_includes_public_market_and_sector_approval_events(self):
         event_types = AI_SCHEMA["properties"]["event_type"]["enum"]
