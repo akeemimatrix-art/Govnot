@@ -995,6 +995,9 @@ def evaluate_due_checks(db: Client, latest_prices: dict[str, dict[str, Any]]) ->
             probability = as_float(probs.get(f"up_{target}"))
             if probability is not None:
                 update[f"brier_up_{target}"] = round((probability / 100 - (1 if hit[key] else 0)) ** 2, 8)
+            downside_probability = as_float(probs.get(f"down_{target}"))
+            if downside_probability is not None:
+                update[f"brier_down_{target}"] = round((downside_probability / 100 - (1 if hit[f"down_{key}"] else 0)) ** 2, 8)
         db.table("forecast_price_checks").update(update).eq("id", check["id"]).execute()
         completed += 1
     return completed
