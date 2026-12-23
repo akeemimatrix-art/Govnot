@@ -24,10 +24,12 @@ jobs:
         run: |
           pip install -r requirements.txt
       - name: Compile Python files
-        run: python -m compileall -q collector.py macro_collector.py forecast_engine.py
+        run: python -m compileall -q collector.py macro_collector.py forecast_engine.py company_activity_collector.py
       - name: Run tests
         run: python -m unittest discover -s tests -v
       - name: Check dashboard JavaScript syntax
         run: node --check public/app.js
+      - name: Check forecast JavaScript syntax
+        run: node --check public/forecasts.js
       - name: Build dashboard
         run: npm run build
