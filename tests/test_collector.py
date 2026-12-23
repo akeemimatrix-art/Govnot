@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from collector import get_max_new_items_per_source, is_transient_ai_error
+from collector import AI_SCHEMA, get_max_new_items_per_source, is_transient_ai_error
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime
 
@@ -48,6 +48,38 @@ class CollectorUtilityTests(unittest.TestCase):
             self.assertEqual(source["adapter"], "rss")
             self.assertTrue(source["source_url"].startswith("https://"))
             self.assertTrue(source["allowed_domains"])
+
+    def test_cross_sector_approval_sources_are_registered_but_not_claimed_as_live(self):
+        config_path = Path(__file__).resolve().parents[1] / "config" / "sources.json"
+        sources = json.loads(config_path.read_text(encoding="utf-8"))
+        by_id = {source["id"]: source for source in sources}
+        expected = {
+            "us_sec_public_offerings",
+            "us_fcc_equipment_authorization",
+            "us_faa_aircraft_certification",
+            "us_epa_pesticide_registration",
+            "us_epa_tsca_new_chemicals",
+            "us_ferc_hydropower_licensing",
+            "us_nrc_new_reactor_licensing",
+        }
+        self.assertTrue(expected.issubset(by_id))
+        for source_id in expected:
+            self.assertFalse(by_id[source_id]["enabled"])
+            self.assertEqual(by_id[source_id]["adapter"], "manual_review")
+            self.assertTrue(by_id[source_id]["allowed_domains"])
+
+    def test_analysis_schema_includes_public_market_and_sector_approval_events(self):
+        event_types = AI_SCHEMA["properties"]["event_type"]["enum"]
+        for event_type in (
+            "clinical_trial_authorized",
+            "public_offering_filed",
+            "public_offering_effective",
+            "license_granted",
+            "certification_granted",
+            "environmental_approval",
+            "product_registration",
+        ):
+            self.assertIn(event_type, event_types)
 
     def test_parse_datetime_assumes_utc_for_naive_values(self):
         parsed = parse_datetime("2026-12-21 10:30:00")
