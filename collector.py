@@ -50,10 +50,31 @@ AI_SCHEMA: dict[str, Any] = {
         "assets_affected": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 8},
         "companies": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 8},
         "tickers": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 8},
+        "market_impact_summary": {"type": "STRING"},
+        "market_move_drivers": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 6},
+        "stock_implications": {
+            "type": "ARRAY",
+            "maxItems": 6,
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "company": {"type": "STRING"},
+                    "ticker": {"type": "STRING"},
+                    "exchange": {"type": "STRING"},
+                    "listing_status": {"type": "STRING", "enum": ["public", "private", "subsidiary", "unknown"]},
+                    "relationship": {"type": "STRING", "enum": ["direct_issuer", "competitor", "supplier", "customer", "partner", "sector_peer", "asset_or_index", "other"]},
+                    "direction": {"type": "STRING", "enum": ["positive", "negative", "mixed", "unclear"]},
+                    "mechanism": {"type": "STRING"},
+                    "evidence_basis": {"type": "STRING", "enum": ["named_in_publication", "clearly_identified", "sector_level_only", "unconfirmed"]},
+                    "confidence": {"type": "NUMBER", "minimum": 0, "maximum": 1}
+                },
+                "required": ["company", "ticker", "exchange", "listing_status", "relationship", "direction", "mechanism", "evidence_basis", "confidence"]
+            }
+        },
         "is_investment_relevant": {"type": "BOOLEAN"},
         "confidence": {"type": "NUMBER", "minimum": 0, "maximum": 1}
     },
-    "required": ["country", "sector", "product_type", "event_type", "decision_status", "impact_score", "sentiment", "why_it_matters", "assets_affected", "companies", "tickers", "is_investment_relevant", "confidence"]
+    "required": ["country", "sector", "product_type", "event_type", "decision_status", "impact_score", "sentiment", "why_it_matters", "assets_affected", "companies", "tickers", "market_impact_summary", "market_move_drivers", "stock_implications", "is_investment_relevant", "confidence"]
 }
 
 @dataclass
@@ -366,6 +387,19 @@ Impact score guide:
 
 Sentiment is the likely direction for the most directly affected issuer/asset, not the whole market. Use Neutral when effects are mixed, uncertain, or unidentifiable. Explain the most important positive and negative spillovers in two short sentences at most. Keep asset names concrete (e.g. named company, drug category, device segment, currency, commodity, sovereign bond) and avoid broad generic labels.
 
+Sentiment is the likely direction for the most directly affected issuer/asset, not the whole market. Use Neutral when effects are mixed, uncertain, or unidentifiable. Explain the most important positive and negative spillovers in two short sentences at most.
+
+INVESTOR-FOCUSED STOCK MAPPING IS REQUIRED:
+- Identify the listed company that is the direct applicant, sponsor, manufacturer, operator or issuer if the official publication names it. Add its stock to stock_implications when it is publicly traded and the listing is confidently identifiable.
+- You may add a competitor, supplier, customer or sector peer only when the relationship is well supported by the publication or clearly established facts. Mark it as indirect; do not imply that the regulator acted on that company.
+- For every stock_implications entry provide the company, ticker, exchange, listing_status, relationship, direction, mechanism, evidence_basis and confidence. The direction is a plausible fundamental exposure, NOT a stock-price forecast.
+- Only provide a ticker and exchange when you are highly confident the exact legal/company name maps to the correct currently listed issuer. Prefer an empty ticker and exchange over a guess. Never invent a ticker. A subsidiary's parent is not automatically the issuer; explain the relationship.
+- Use evidence_basis "named_in_publication" for a company directly named in the source, "clearly_identified" for a reliable identity match, "sector_level_only" when describing broad industry effects without an identifiable issuer, and "unconfirmed" when the link is uncertain. Do not put an unconfirmed or sector-only company into a ticker-specific recommendation.
+- Explain how the event could affect financial expectations: product revenue or addressable market, time-to-market, market share, pricing, reimbursement, costs/margins, legal or regulatory risk, capital expenditure, project viability, financing or competitive pressure. State the causal chain, not just "bullish" or "bearish".
+- In market_impact_summary give a concise 2–4 sentence explanation of the most relevant potential company/sector exposure and the main counter-risk or uncertainty. In market_move_drivers provide 1–6 concrete, evidence-linked drivers.
+- If the notice contains no identifiable public issuer, leave stock_implications empty and explicitly say so in market_impact_summary. Explain any sector-wide channel separately; never force a ticker into the result.
+- Do not tell the user to buy, sell or short. Do not claim that an approval guarantees share-price appreciation or that a rejection guarantees a decline. Market reactions depend on expectations, valuation, financing, competition and other news.
+
 Evidence:
 {evidence}
 """
@@ -386,9 +420,67 @@ Evidence:
         "assets_affected": clean_list(result.get("assets_affected")),
         "companies": clean_list(result.get("companies")),
         "tickers": clean_list(result.get("tickers")),
+        "market_impact_summary": str(result.get("market_impact_summary") or "No market-impact assessment was returned.")[:2_000],
+        "market_move_drivers": clean_list(result.get("market_move_drivers"))[:6],
+        "stock_implications": clean_stock_implications(result.get("stock_implications")),
         "is_investment_relevant": bool(result.get("is_investment_relevant", False)),
         "ai_confidence": confidence,
     }
+
+
+
+def clean_stock_implications(value: Any) -> list[dict[str, Any]]:
+    """Validate structured issuer links and remove unsupported ticker claims."""
+    if not isinstance(value, list):
+        return []
+    allowed_listing = {"public", "private", "subsidiary", "unknown"}
+    allowed_relationship = {"direct_issuer", "competitor", "supplier", "customer", "partner", "sector_peer", "asset_or_index", "other"}
+    allowed_direction = {"positive", "negative", "mixed", "unclear"}
+    allowed_evidence = {"named_in_publication", "clearly_identified", "sector_level_only", "unconfirmed"}
+    cleaned: list[dict[str, Any]] = []
+    for entry in value[:6]:
+        if not isinstance(entry, dict):
+            continue
+        company = str(entry.get("company") or "").strip()[:160]
+        if not company:
+            continue
+        listing_status = str(entry.get("listing_status") or "unknown")
+        if listing_status not in allowed_listing:
+            listing_status = "unknown"
+        evidence_basis = str(entry.get("evidence_basis") or "unconfirmed")
+        if evidence_basis not in allowed_evidence:
+            evidence_basis = "unconfirmed"
+        ticker = str(entry.get("ticker") or "").strip().upper().replace("$", "")
+        exchange = str(entry.get("exchange") or "").strip().upper()
+        # Never show an apparent public ticker for a private, unconfirmed or sector-only link.
+        if listing_status != "public" or evidence_basis in {"sector_level_only", "unconfirmed"}:
+            ticker = ""
+            exchange = ""
+        if ticker and (len(ticker) > 12 or not all(ch.isalnum() or ch in ".-" for ch in ticker)):
+            ticker = ""
+            exchange = ""
+        relationship = str(entry.get("relationship") or "other")
+        if relationship not in allowed_relationship:
+            relationship = "other"
+        direction = str(entry.get("direction") or "unclear")
+        if direction not in allowed_direction:
+            direction = "unclear"
+        try:
+            confidence = max(0.0, min(1.0, float(entry.get("confidence", 0.0))))
+        except (TypeError, ValueError):
+            confidence = 0.0
+        cleaned.append({
+            "company": company,
+            "ticker": ticker,
+            "exchange": exchange,
+            "listing_status": listing_status,
+            "relationship": relationship,
+            "direction": direction,
+            "mechanism": str(entry.get("mechanism") or "The publication does not establish a specific financial transmission channel.")[:700],
+            "evidence_basis": evidence_basis,
+            "confidence": confidence,
+        })
+    return cleaned
 
 
 def make_supabase() -> Client:
