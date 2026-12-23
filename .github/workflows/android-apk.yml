@@ -70,7 +70,7 @@ jobs:
           node <<'NODE'
           const fs = require('node:fs');
           const source = fs.readFileSync('dist/config.js', 'utf8');
-          const match = source.match(/window\\.GOVSIGNAL_CONFIG\\s*=\\s*(\\{[\\s\\S]*?\\})\\s*;/);
+          const match = source.match(/window\.GOVSIGNAL_CONFIG\s*=\s*(\{[\s\S]*?\})\s*;/);
           if (!match) throw new Error('Supabase client configuration is missing or invalid.');
           const config = JSON.parse(match[1]);
           if (!config.supabaseUrl || !config.supabaseAnonKey) {
