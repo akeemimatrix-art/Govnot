@@ -231,9 +231,12 @@
       + '<span class="forecast-meta">Liquidity ' + money(f.polymarket_liquidity_usd,0) + ' · Volume ' + money(f.polymarket_volume_usd,0) + ' · Spread ' + pct(f.polymarket_spread_pct) + '</span></div>'
       + '<p class="probability-method">Market price is crowd consensus for this specific contract, not an objective probability. Match confidence ' + pct(f.polymarket_match_confidence_pct) + '.</p>';
   }
-  function paperScenario(amount, move) {
+  function paperScenarioValue(amount, move) {
+    return money(amount * (1 + move / 100));
+  }
+  function paperScenarioProfit(amount, move) {
     const change = amount * move / 100;
-    return (change >= 0 ? '+' : '−') + money(Math.abs(change));
+    return (change >= 0 ? '+' : '−') + money(Math.abs(change)) + ' P/L';
   }
   function forecastCard(f) {
     const status = f.forecast_status || 'awaiting_price_data';
@@ -265,10 +268,10 @@
       + '<div class="paper-simulator"><div class="paper-simulator-head"><strong>HYPOTHETICAL SHARE ALLOCATION</strong><span class="paper-amount" data-paper-label>' + money(allocation,0) + '</span></div>'
       + '<input class="paper-slider" type="range" min="1" max="100" step="1" value="50" data-paper-slider aria-label="Paper allocation between one and one hundred US dollars">'
       + '<div class="paper-slider-labels"><span>$1</span><span>$100</span></div>'
-      + '<div class="paper-scenarios"><div class="paper-scenario"><small>+1%</small><strong data-gain="1">' + paperScenario(allocation,1) + '</strong></div>'
-      + '<div class="paper-scenario"><small>+2%</small><strong data-gain="2">' + paperScenario(allocation,2) + '</strong></div>'
-      + '<div class="paper-scenario"><small>+4%</small><strong data-gain="4">' + paperScenario(allocation,4) + '</strong></div>'
-      + '<div class="paper-scenario loss"><small>−4%</small><strong data-gain="-4">' + paperScenario(allocation,-4) + '</strong></div></div>'
+      + '<div class="paper-scenarios"><div class="paper-scenario"><small>+1% · VALUE</small><strong data-gain="1">' + paperScenarioValue(allocation,1) + '</strong><span data-profit="1">' + paperScenarioProfit(allocation,1) + '</span></div>'
+      + '<div class="paper-scenario"><small>+2% · VALUE</small><strong data-gain="2">' + paperScenarioValue(allocation,2) + '</strong><span data-profit="2">' + paperScenarioProfit(allocation,2) + '</span></div>'
+      + '<div class="paper-scenario"><small>+4% · VALUE</small><strong data-gain="4">' + paperScenarioValue(allocation,4) + '</strong><span data-profit="4">' + paperScenarioProfit(allocation,4) + '</span></div>'
+      + '<div class="paper-scenario loss"><small>−4% · VALUE</small><strong data-gain="-4">' + paperScenarioValue(allocation,-4) + '</strong><span data-profit="-4">' + paperScenarioProfit(allocation,-4) + '</span></div></div>'
       + '<p class="paper-simulator-foot">' + (shares !== null ? 'At the saved reference price, $50 represents about ' + shares.toFixed(4) + ' fractional shares. ' : 'A reference share price is required to calculate fractional shares. ') + 'Illustrative gross P/L before fees, taxes and FX; this is not an order or a buy recommendation.</p>'
       + '<button class="track-button" data-track-shares="' + safe(f.id) + '" ' + (trackDisabled ? 'disabled' : '') + '>Track paper shares</button>'
       + '</div><div class="forecast-meta">Official catalyst: <a class="forecast-source-link" href="' + safe(f.canonical_url || '#') + '" target="_blank" rel="noopener">Open original publication ↗</a></div>'
@@ -342,11 +345,10 @@
     const label = card.querySelector('[data-paper-label]');
     if(label) label.textContent = money(amount,0);
     for(const move of [1,2,4,-4]) {
-      const node = card.querySelector('[data-gain="' + move + '"]');
-      if(node) {
-        const val = amount * move / 100;
-        node.textContent = (val >= 0 ? '+' : '−') + money(Math.abs(val));
-      }
+      const valueNode = card.querySelector('[data-gain="' + move + '"]');
+      if(valueNode) valueNode.textContent = paperScenarioValue(amount,move);
+      const profitNode = card.querySelector('[data-profit="' + move + '"]');
+      if(profitNode) profitNode.textContent = paperScenarioProfit(amount,move);
     }
     const button = card.querySelector('[data-track-shares]');
     if(button) button.dataset.amount = String(amount);
