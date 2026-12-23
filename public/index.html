@@ -2,66 +2,149 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#07111f">
-  <meta name="description" content="Official government and regulatory intelligence signals for investor research.">
-  <title>GovSignal — Regulatory Intelligence</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fbfaf6">
+  <meta name="description" content="Global regulatory, approval and public-market intelligence.">
+  <title>GovSignal — Global Regulatory & Policy Watch</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <div class="shell">
+  <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="/"><span class="brand-mark">G</span><span>GOV<span class="accent">SIGNAL</span></span></a>
-      <div class="live"><span class="pulse"></span> OFFICIAL-SOURCE INTELLIGENCE</div>
+      <a class="brand" href="/" aria-label="GovSignal home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none"><path d="M24 17a7 7 0 0 0 0 14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M17 12a15 15 0 0 0 0 24M31 12a15 15 0 0 1 0 24M10 7a22 22 0 0 0 0 34M38 7a22 22 0 0 1 0 34" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </span>
+        <span class="brand-copy"><strong>GLOBAL REGULATORY</strong><strong>&amp; POLICY WATCH</strong></span>
+      </a>
+      <div class="topbar-actions">
+        <span class="intelligence-pill"><span>♧</span> Intelligence</span>
+        <button class="icon-button" data-tab="account" aria-label="Open account">
+          <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="7.5" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 21c.4-4.1 3.2-6.2 7.5-6.2s7.1 2.1 7.5 6.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
     </header>
+
     <main>
       <section class="hero">
-        <p class="eyebrow">GLOBAL REGULATORY & POLICY WATCH</p>
-        <h1>Signals from the <span>state of the world.</span></h1>
-        <p class="intro">Track government approvals, safety actions and policy announcements that may matter to markets. Every signal links to its official source.</p>
+        <p class="eyebrow">GLOBAL REGULATORY · POLICY · PUBLIC MARKETS</p>
+        <h1><span class="green">Signals</span> <span class="orange">from the state</span><br><span class="orange">of the world.</span></h1>
+        <p class="intro">Track the approvals, licences, certifications and public-market filings that can decide whether a company or product reaches the market.</p>
+        <div class="hero-foot"><span class="live-dot"></span><span id="lastUpdated">Connecting to official intelligence…</span><span class="hero-divider">·</span><span>Official-source monitoring</span></div>
       </section>
-      <section class="metrics" aria-label="Feed statistics">
-        <div class="metric"><span>PUBLICATIONS</span><strong id="metricTotal">—</strong></div>
-        <div class="metric"><span>HIGH IMPACT</span><strong id="metricHigh">—</strong></div>
-        <div class="metric"><span>COUNTRIES</span><strong id="metricCountries">—</strong></div>
-        <div class="metric"><span>APPROVALS</span><strong id="metricApprovals">—</strong></div>
+
+      <section class="metric-grid" aria-label="Intelligence summary">
+        <article class="metric-card">
+          <div class="metric-top"><span>PUBLICATIONS</span><svg viewBox="0 0 24 24" fill="none"><path d="M7 3.5h7l5 5V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.8"/><path d="M14 3.5V9h5M9 13h6M9 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+          <strong id="metricTotal">—</strong><small>Loaded into feed</small>
+        </article>
+        <article class="metric-card orange-card">
+          <div class="metric-top"><span>HIGH IMPACT</span><svg viewBox="0 0 24 24" fill="none"><path d="M2.5 13h4l3-8 5 14 3-7h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <strong id="metricHigh">—</strong><small>Impact score 8–10</small>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span>COUNTRIES / REGIONS</span><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 12h17M12 3c2.4 2.4 3.5 5.4 3.5 9S14.4 18.6 12 21M12 3c-2.4 2.4-3.5 5.4-3.5 9S9.6 18.6 12 21" stroke="currentColor" stroke-width="1.6"/></svg></div>
+          <strong id="metricCountries">—</strong><small>Represented in feed</small>
+        </article>
+        <article class="metric-card">
+          <div class="metric-top"><span>APPROVAL SIGNALS</span><svg viewBox="0 0 24 24" fill="none"><path d="m12 2.8 2.5 1.6 3-.1 1.2 2.8 2.4 1.8-.7 3 1 2.8-2.1 2.1-.7 3-3 .6L12 22l-2.6-1.6-3-.1-1.2-2.8-2.4-1.8.7-3-1-2.8 2.1-2.1.7-3 3-.6L12 2.8Z" stroke="currentColor" stroke-width="1.6"/><path d="m8.5 12.4 2.2 2.1 4.7-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <strong id="metricApprovals">—</strong><small>Clearances, grants and approvals</small>
+        </article>
       </section>
-      <section class="feed-section">
-        <div class="section-head">
-          <div><p class="eyebrow">INTELLIGENCE FEED</p><h2>Latest official signals</h2></div>
-          <span id="lastUpdated" class="updated">Not yet updated</span>
+
+      <section class="section feed-section" id="feedView">
+        <div class="section-heading">
+          <div><p class="eyebrow">INTELLIGENCE FEED</p><h2 id="feedHeading">Latest official <span>signals</span></h2></div>
+          <div class="updated-line"><span class="live-dot"></span><span id="updatedClock">Waiting for updates</span></div>
         </div>
         <div class="toolbar">
-          <input id="searchInput" type="search" placeholder="Search companies, agencies, assets…" aria-label="Search publications">
+          <label class="search-field"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Search companies, agencies, assets…" autocomplete="off"></label>
           <select id="countryFilter" aria-label="Filter by country"><option value="">All countries</option></select>
-          <select id="sectorFilter" aria-label="Filter by sector"><option value="">All sectors</option></select>
-          <select id="eventFilter" aria-label="Filter by event"><option value="">All event types</option></select>
+          <select id="sectorFilter" aria-label="Filter by sector">
+            <option value="">All sectors</option>
+            <option>Biotech &amp; Pharma</option><option>Software &amp; AI</option><option>Medical Devices</option>
+            <option>Energy &amp; Nuclear</option><option>Aerospace &amp; Aviation</option><option>Telecom &amp; Hardware</option>
+            <option>Finance &amp; IPOs</option><option>Chemicals &amp; Agriculture</option><option>Automotive &amp; Mobility</option>
+          </select>
+          <select id="eventFilter" aria-label="Filter by event">
+            <option value="">All event types</option><option value="approval">Approvals</option><option value="clearance">Clearances</option>
+            <option value="authorization">Authorizations</option><option value="rejection">Rejections</option>
+            <option value="public_offering_filed">IPO / offering filings</option><option value="public_offering_effective">Offering effective</option>
+            <option value="license_granted">Licences granted</option><option value="certification_granted">Certifications</option>
+            <option value="recall">Recalls &amp; safety</option>
+          </select>
           <select id="sortSelect" aria-label="Sort feed"><option value="newest">Newest first</option><option value="impact">Highest impact</option></select>
         </div>
-        <div class="quick-filters">
-          <button class="chip active" data-quick="">All</button>
-          <button class="chip" data-quick="high">High impact</button>
-          <button class="chip" data-quick="approval">Approvals</button>
-          <button class="chip" data-quick="rejection">Rejections</button>
-          <button class="chip" data-quick="recall">Safety actions</button>
-          <button class="chip" data-quick="regulatory_change">Policy changes</button>
-          <button class="chip" data-quick="bookmarks">Saved</button>
+        <div class="quick-filters" aria-label="Quick filters">
+          <button class="chip active" data-quick="">All signals</button>
+          <button class="chip" data-quick="biotech">Biotech</button>
+          <button class="chip" data-quick="software">Software &amp; AI</button>
+          <button class="chip" data-quick="approvals">Approvals</button>
+          <button class="chip" data-quick="public">Public listings</button>
+          <button class="chip" data-quick="high">High impact 8+</button>
+          <button class="chip" data-quick="saved">Saved</button>
         </div>
-        <div class="feed-meta"><span id="resultCount">0 publications</span><button id="refreshBtn" class="refresh">↻ Refresh</button></div>
-        <div id="connectionNotice" class="notice hidden"></div>
-        <div id="loadingState" class="loading">Loading official publications…</div>
-        <div id="feedList" class="feed-list"></div>
-        <div id="emptyState" class="empty hidden"><strong>No matching publications</strong><p>Try clearing the search or filters.</p><button id="clearFiltersBtn" class="button">Clear filters</button></div>
+        <div class="feed-meta"><span id="resultCount">0 publications</span><button id="refreshBtn" class="refresh-button">↻ Refresh</button></div>
+        <div id="connectionNotice" class="notice hidden" role="status"></div>
+        <div id="loadingState" class="loading-state"><span class="spinner"></span>Loading official publications…</div>
+        <div id="feedList" class="feed-list" aria-live="polite"></div>
+        <div id="emptyState" class="empty-state hidden"><strong>No matching publications</strong><p>Try another sector, company or event type.</p><button id="clearFiltersBtn" class="outline-button">Clear filters</button></div>
       </section>
-      <aside class="method">
-        <span class="method-icon">ⓘ</span><div><strong>How to read these signals</strong><p>Impact scores are AI-assisted estimates of research materiality, not forecasts, trading instructions or expected returns. Some agencies are registered but not yet connected to automated feeds. Always review the linked official publication.</p></div>
-      </aside>
+
+      <section class="section tab-view hidden" id="watchlistView">
+        <div class="section-heading"><div><p class="eyebrow">COMPANY MONITOR</p><h2>Your <span>watchlist</span></h2></div></div>
+        <p class="section-copy">Follow companies and tickers. GovSignal highlights official approval and licensing notices that mention them.</p>
+        <form id="watchlistForm" class="add-watch-form">
+          <input id="watchInput" type="text" placeholder="Company name or ticker (e.g. LLY)" autocomplete="off" aria-label="Company name or ticker">
+          <button type="submit" class="primary-button">+ Add</button>
+        </form>
+        <div id="watchlistList" class="watchlist-list"></div>
+        <div class="panel-note">Your watchlist is saved on this device. Company and ticker matching depends on what is identified in each official publication.</div>
+        <div class="section-heading subheading"><div><p class="eyebrow">MATCHED INTELLIGENCE</p><h2>Watchlist <span>signals</span></h2></div></div>
+        <div id="watchlistFeed" class="feed-list"></div>
+        <div id="watchlistEmpty" class="empty-state"><strong>No watchlist matches yet</strong><p>Add a company above. Matching signals will appear here when our sources identify it.</p></div>
+      </section>
+
+      <section class="section tab-view hidden" id="alertsView">
+        <div class="section-heading"><div><p class="eyebrow">ALERT PREFERENCES</p><h2>What should <span>we watch?</span></h2></div></div>
+        <p class="section-copy">Choose the sectors you care about. GovSignal's research coverage is designed around official approval, licence, certification and public-offering milestones.</p>
+        <div id="alertSectorOptions" class="alert-options"></div>
+        <div class="alert-rule">
+          <div class="alert-rule-icon">♧</div>
+          <div><strong>High-impact alert rule</strong><p>Backend alerts are currently designed for investment-relevant events scoring 8/10 or higher. Delivery uses ntfy on Android; the ntfy topic must be configured as a private GitHub Actions secret.</p></div>
+        </div>
+        <div class="panel-note" id="alertPreferenceNote">Sector preferences are saved on this device. Personalised server-side push filtering by these selections is not yet connected.</div>
+      </section>
+
+      <section class="section tab-view hidden" id="accountView">
+        <div class="section-heading"><div><p class="eyebrow">GOVSIGNAL</p><h2>Coverage &amp; <span>account</span></h2></div></div>
+        <p class="section-copy">A global watch on public decisions that can unlock, delay or stop products, projects and public offerings.</p>
+        <div class="coverage-grid">
+          <article class="coverage-card"><span>Automated source configurations</span><strong id="automatedSourceCount">—</strong></article>
+          <article class="coverage-card"><span>Manual-review source records</span><strong id="manualSourceCount">—</strong></article>
+        </div>
+        <h3 class="small-heading">What GovSignal tracks</h3>
+        <div class="coverage-list">
+          <div><b>Biotech &amp; pharma</b><span>Clinical trial authorisations, FDA/EMA decisions, new drug approvals, safety actions.</span></div>
+          <div><b>Software &amp; AI</b><span>Medical software and regulated AI product decisions, safety and compliance milestones—not every ordinary SaaS release.</span></div>
+          <div><b>Public offerings</b><span>IPO registration statements, amendments, effectiveness notices and prospectus milestones.</span></div>
+          <div><b>Industrial approvals</b><span>Device certifications, aviation type certificates, RF equipment authorisations, energy and nuclear licences, chemical and pesticide registrations.</span></div>
+        </div>
+        <div class="method-note"><strong>Research, not a trading instruction</strong><p>Approval signals can be important catalysts, but do not guarantee a stock-price reaction. Confirm the company, approval scope, geography, conditions and original source before acting.</p></div>
+      </section>
     </main>
-    <footer><span>GOVSIGNAL</span><span>Government intelligence for independent research</span></footer>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-item active" data-tab="feed" aria-current="page"><span class="nav-icon">☷</span><span>Feed</span></button>
+      <button class="nav-item" data-tab="watchlist"><span class="nav-icon">☆</span><span>Watchlist</span></button>
+      <button class="nav-item" data-tab="search"><span class="nav-icon">⌕</span><span>Search</span></button>
+      <button class="nav-item" data-tab="alerts"><span class="nav-icon">♧</span><span>Alerts</span></button>
+      <button class="nav-item" data-tab="account"><span class="nav-icon">♙</span><span>Account</span></button>
+    </nav>
   </div>
   <script src="/config.js"></script>
-  <script src="/app.js"></script>
+  <script src="/app.js" defer></script>
 </body>
 </html>
