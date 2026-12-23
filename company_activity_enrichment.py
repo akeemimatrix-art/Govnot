@@ -360,7 +360,6 @@ def collect_usaspending(session: requests.Session, company: dict[str, str], cuto
             "Last Modified Date",
             "Base Obligation Date",
             "generated_internal_id",
-            "internal_id",
         ],
         "limit": 10,
         "page": 1,
