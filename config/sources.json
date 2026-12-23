@@ -646,7 +646,7 @@
     "description": "Official EPA pesticide registration and product authorisation information. Registration decisions can govern whether products may be sold or distributed; a dated decision feed must be validated."
   },
   {
-    "id": "us_epa_ts ca_new_chemicals",
+    "id": "us_epa_tsca_new_chemicals",
     "name": "US EPA — TSCA new chemical reviews",
     "country": "United States",
     "country_code": "US",
