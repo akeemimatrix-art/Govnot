@@ -405,3 +405,12 @@ create policy "Public read forecast option checks"
  on public.forecast_option_checks for select to anon, authenticated using (true);
 grant select on public.forecast_option_checks to anon, authenticated;
 select 'option performance checks ready' as status;
+
+-- Forecast-card source metadata.
+alter table public.catalyst_forecasts
+ add column if not exists intelligence_item_title text,
+ add column if not exists canonical_url text,
+ add column if not exists sector text,
+ add column if not exists event_type text,
+ add column if not exists decision_status text,
+ add column if not exists impact_score smallint;
