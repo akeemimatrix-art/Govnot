@@ -367,3 +367,10 @@ create policy "Public read licensed option snapshots"
   using (data_rights_scope in ('licensed_public_display','public_domain_or_open'));
 grant select on public.option_price_snapshots to anon, authenticated;
 select 'options schema ready' as status;
+-- Extra Polymarket provenance fields on catalyst forecasts.
+alter table public.catalyst_forecasts
+ add column if not exists polymarket_market_url text,
+ add column if not exists polymarket_match_confidence_pct numeric(5,2),
+ add column if not exists polymarket_spread_pct numeric(8,4),
+ add column if not exists polymarket_end_date timestamptz,
+ add column if not exists polymarket_resolution_source text;
