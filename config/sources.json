@@ -11,7 +11,12 @@
     "source_url": "https://www.federalregister.gov/api/v1/documents.json",
     "adapter": "federal_register",
     "enabled": true,
-    "allowed_domains": ["federalregister.gov", "www.federalregister.gov", "fda.gov", "www.fda.gov"],
+    "allowed_domains": [
+      "federalregister.gov",
+      "www.federalregister.gov",
+      "fda.gov",
+      "www.fda.gov"
+    ],
     "description": "FDA-related rules, notices, proposed rules, and agency documents published in the Federal Register."
   },
   {
@@ -27,7 +32,13 @@
     "adapter": "openfda_drugsfda",
     "date_field": "submissions.submission_status_date",
     "enabled": true,
-    "allowed_domains": ["fda.gov", "www.fda.gov", "api.fda.gov", "accessdata.fda.gov", "www.accessdata.fda.gov"],
+    "allowed_domains": [
+      "fda.gov",
+      "www.fda.gov",
+      "api.fda.gov",
+      "accessdata.fda.gov",
+      "www.accessdata.fda.gov"
+    ],
     "description": "Structured Drugs@FDA application/submission records, filtered for recent approved original submissions and approved supplements. Not an immediate notification service."
   },
   {
@@ -44,7 +55,13 @@
     "date_field": "decision_date",
     "record_type": "510(k) clearance",
     "enabled": true,
-    "allowed_domains": ["fda.gov", "www.fda.gov", "api.fda.gov", "accessdata.fda.gov", "www.accessdata.fda.gov"],
+    "allowed_domains": [
+      "fda.gov",
+      "www.fda.gov",
+      "api.fda.gov",
+      "accessdata.fda.gov",
+      "www.accessdata.fda.gov"
+    ],
     "description": "Structured FDA 510(k) clearance decision data. openFDA records are updated periodically, not instantaneously."
   },
   {
@@ -61,7 +78,13 @@
     "date_field": "decision_date",
     "record_type": "PMA decision",
     "enabled": true,
-    "allowed_domains": ["fda.gov", "www.fda.gov", "api.fda.gov", "accessdata.fda.gov", "www.accessdata.fda.gov"],
+    "allowed_domains": [
+      "fda.gov",
+      "www.fda.gov",
+      "api.fda.gov",
+      "accessdata.fda.gov",
+      "www.accessdata.fda.gov"
+    ],
     "description": "Structured FDA medical device premarket approval decisions."
   },
   {
@@ -76,7 +99,11 @@
     "source_url": "https://www.nmpa.gov.cn/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["nmpa.gov.cn", "www.nmpa.gov.cn", "english.nmpa.gov.cn"],
+    "allowed_domains": [
+      "nmpa.gov.cn",
+      "www.nmpa.gov.cn",
+      "english.nmpa.gov.cn"
+    ],
     "description": "Official agency portal. A stable public RSS/API endpoint has not yet been validated for this adapter."
   },
   {
@@ -91,7 +118,12 @@
     "source_url": "https://www.pmda.go.jp/english/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["pmda.go.jp", "www.pmda.go.jp", "mhlw.go.jp", "www.mhlw.go.jp"],
+    "allowed_domains": [
+      "pmda.go.jp",
+      "www.pmda.go.jp",
+      "mhlw.go.jp",
+      "www.mhlw.go.jp"
+    ],
     "description": "Official regulator portal. Verify product-list update routes and English-language coverage before enabling."
   },
   {
@@ -106,7 +138,13 @@
     "source_url": "https://www.gov.uk/government/organisations/medicines-and-healthcare-products-regulatory-agency.atom",
     "adapter": "rss",
     "enabled": true,
-    "allowed_domains": ["gov.uk", "www.gov.uk", "products.mhra.gov.uk", "mhra.gov.uk", "www.mhra.gov.uk"],
+    "allowed_domains": [
+      "gov.uk",
+      "www.gov.uk",
+      "products.mhra.gov.uk",
+      "mhra.gov.uk",
+      "www.mhra.gov.uk"
+    ],
     "description": "GOV.UK Atom feed for MHRA publications and press releases."
   },
   {
@@ -121,7 +159,10 @@
     "source_url": "https://www.ema.europa.eu/en/news.xml",
     "adapter": "rss",
     "enabled": true,
-    "allowed_domains": ["ema.europa.eu", "www.ema.europa.eu"],
+    "allowed_domains": [
+      "ema.europa.eu",
+      "www.ema.europa.eu"
+    ],
     "description": "EMA official news and press release RSS feed."
   },
   {
@@ -136,7 +177,10 @@
     "source_url": "https://www.ema.europa.eu/en/new-human-medicine-new.xml",
     "adapter": "rss",
     "enabled": true,
-    "allowed_domains": ["ema.europa.eu", "www.ema.europa.eu"],
+    "allowed_domains": [
+      "ema.europa.eu",
+      "www.ema.europa.eu"
+    ],
     "description": "EMA feed specifically listing new human medicines."
   },
   {
@@ -151,7 +195,10 @@
     "source_url": "https://www.fda.gov.tw/ENG/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["fda.gov.tw", "www.fda.gov.tw"],
+    "allowed_domains": [
+      "fda.gov.tw",
+      "www.fda.gov.tw"
+    ],
     "description": "Official TFDA portal; machine-readable approvals endpoint not yet validated."
   },
   {
@@ -166,7 +213,11 @@
     "source_url": "https://nedrug.mfds.go.kr/eng/index",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["mfds.go.kr", "www.mfds.go.kr", "nedrug.mfds.go.kr"],
+    "allowed_domains": [
+      "mfds.go.kr",
+      "www.mfds.go.kr",
+      "nedrug.mfds.go.kr"
+    ],
     "description": "Official English drug approval search. Confirm a documented feed or data interface before enabling."
   },
   {
@@ -181,7 +232,10 @@
     "source_url": "https://cdsco.gov.in/opencms/en/Approval_new/Approved-New-Drugs/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["cdsco.gov.in", "www.cdsco.gov.in"],
+    "allowed_domains": [
+      "cdsco.gov.in",
+      "www.cdsco.gov.in"
+    ],
     "description": "Official approved-new-drugs page, currently published as downloadable lists; PDF-specific parser still required."
   },
   {
@@ -196,7 +250,10 @@
     "source_url": "https://www.bfarm.de/EN/Medicinal-products/Pharmacovigilance/Risk-information/Rote-Hand-Briefe-and-Information-Letters/_node.html",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["bfarm.de", "www.bfarm.de"],
+    "allowed_domains": [
+      "bfarm.de",
+      "www.bfarm.de"
+    ],
     "description": "PharmNet.Bund medicine information portal and safety notice pages; agency-specific feed discovery remains to be completed."
   },
   {
@@ -211,7 +268,11 @@
     "source_url": "https://base-donnees-publique.medicaments.gouv.fr/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["ansm.sante.fr", "base-donnees-publique.medicaments.gouv.fr", "medicaments.gouv.fr"],
+    "allowed_domains": [
+      "ansm.sante.fr",
+      "base-donnees-publique.medicaments.gouv.fr",
+      "medicaments.gouv.fr"
+    ],
     "description": "Official public medicines database implemented by ANSM with partner health authorities; not itself a confirmed incremental approval feed."
   },
   {
@@ -226,7 +287,10 @@
     "source_url": "https://medicinali.aifa.gov.it/en/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["aifa.gov.it", "www.aifa.gov.it"],
+    "allowed_domains": [
+      "aifa.gov.it",
+      "www.aifa.gov.it"
+    ],
     "description": "Official AIFA medicine search, including the latest authorised medicines; verify the supported data interface before enabling."
   },
   {
@@ -241,7 +305,11 @@
     "source_url": "https://health-products.canada.ca/api/drug/drugproduct/?lang=en&type=json",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["canada.ca", "www.canada.ca", "health-products.canada.ca"],
+    "allowed_domains": [
+      "canada.ca",
+      "www.canada.ca",
+      "health-products.canada.ca"
+    ],
     "description": "Official JSON API for the product register. Product status changes need a separate incremental-diff adapter; do not treat the entire register as new approvals."
   },
   {
@@ -256,7 +324,10 @@
     "source_url": "https://www.tga.gov.au/resources/artg",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["tga.gov.au", "www.tga.gov.au"],
+    "allowed_domains": [
+      "tga.gov.au",
+      "www.tga.gov.au"
+    ],
     "description": "Official ARTG reference database and public search; incremental-diff adapter still required."
   },
   {
@@ -271,7 +342,10 @@
     "source_url": "https://www.swissmedic.ch/swissmedic/en/home/services/listen_neu.html",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["swissmedic.ch", "www.swissmedic.ch"],
+    "allowed_domains": [
+      "swissmedic.ch",
+      "www.swissmedic.ch"
+    ],
     "description": "Official lists and directories include downloadable XLSX files for authorised human medicines; workbook-diff adapter still required."
   },
   {
@@ -286,7 +360,11 @@
     "source_url": "https://www.gov.br/anvisa/pt-br/sistemas/sistema-de-consultas/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["gov.br", "www.gov.br", "anvisa.gov.br"],
+    "allowed_domains": [
+      "gov.br",
+      "www.gov.br",
+      "anvisa.gov.br"
+    ],
     "description": "Official public product and registration consultation system; not a confirmed RSS feed."
   },
   {
@@ -301,7 +379,10 @@
     "source_url": "https://www.hsa.gov.sg/therapeutic-products/registration-of-therapeutic-products/tools-and-resources/listing-of-approvals-and-post-registration-actions/listing-of-approvals/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["hsa.gov.sg", "www.hsa.gov.sg"],
+    "allowed_domains": [
+      "hsa.gov.sg",
+      "www.hsa.gov.sg"
+    ],
     "description": "Official listing of new therapeutic product approvals and post-registration actions. Table-diff adapter still required."
   },
   {
@@ -316,7 +397,10 @@
     "source_url": "https://sfda.gov.sa/en/new-sfda-drug-approvals",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["sfda.gov.sa", "www.sfda.gov.sa"],
+    "allowed_domains": [
+      "sfda.gov.sa",
+      "www.sfda.gov.sa"
+    ],
     "description": "Official drug approval listing. A stable API/Atom export has not been confirmed."
   },
   {
@@ -331,7 +415,11 @@
     "source_url": "https://www.gob.mx/cofepris",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["gob.mx", "www.gob.mx", "cofepris.gob.mx"],
+    "allowed_domains": [
+      "gob.mx",
+      "www.gob.mx",
+      "cofepris.gob.mx"
+    ],
     "description": "Official agency portal; locate and validate current sanitary-registration publications before enabling."
   },
   {
@@ -346,7 +434,10 @@
     "source_url": "https://www.sahpra.org.za/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["sahpra.org.za", "www.sahpra.org.za"],
+    "allowed_domains": [
+      "sahpra.org.za",
+      "www.sahpra.org.za"
+    ],
     "description": "Official regulator portal; registered-product and decision feed adapter still to be verified."
   },
   {
@@ -361,7 +452,11 @@
     "source_url": "https://nafdac.gov.ng/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["nafdac.gov.ng", "www.nafdac.gov.ng", "greenbook.nafdac.gov.ng"],
+    "allowed_domains": [
+      "nafdac.gov.ng",
+      "www.nafdac.gov.ng",
+      "greenbook.nafdac.gov.ng"
+    ],
     "description": "Official NAFDAC portal and Greenbook product register; a verified incremental feed/API is still needed."
   },
   {
@@ -376,7 +471,10 @@
     "source_url": "https://www.nda.or.ug/drug-register/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["nda.or.ug", "www.nda.or.ug"],
+    "allowed_domains": [
+      "nda.or.ug",
+      "www.nda.or.ug"
+    ],
     "description": "Official Uganda NDA Drug Register; the current public listing needs a date-aware parser before enabling."
   },
   {
@@ -391,7 +489,86 @@
     "source_url": "https://ppb.go.ke/",
     "adapter": "manual_review",
     "enabled": false,
-    "allowed_domains": ["ppb.go.ke", "www.ppb.go.ke", "web.pharmacyboardkenya.org", "prims.pharmacyboardkenya.org"],
+    "allowed_domains": [
+      "ppb.go.ke",
+      "www.ppb.go.ke",
+      "web.pharmacyboardkenya.org",
+      "prims.pharmacyboardkenya.org"
+    ],
     "description": "Official PPB website and product-register landing page; automated register adapter still to be verified."
+  },
+  {
+    "id": "au_tga_regulatory_decision_notices",
+    "name": "Australia TGA — Regulatory decision notices",
+    "country": "Australia",
+    "country_code": "AU",
+    "agency": "Therapeutic Goods Administration",
+    "acronym": "TGA",
+    "official_home_url": "https://www.tga.gov.au/",
+    "approval_info_url": "https://www.tga.gov.au/news/email-subscriptions/rss-feeds",
+    "source_url": "https://tga.gov.au/feeds/article/notices.xml",
+    "adapter": "rss",
+    "enabled": true,
+    "allowed_domains": [
+      "tga.gov.au",
+      "www.tga.gov.au"
+    ],
+    "description": "Official TGA RSS feed for regulatory decision notices. AI analysis distinguishes approvals, refusals, consultations, and routine notices."
+  },
+  {
+    "id": "au_tga_market_actions",
+    "name": "Australia TGA — Market actions and recalls",
+    "country": "Australia",
+    "country_code": "AU",
+    "agency": "Therapeutic Goods Administration",
+    "acronym": "TGA",
+    "official_home_url": "https://www.tga.gov.au/",
+    "approval_info_url": "https://www.tga.gov.au/news/email-subscriptions/rss-feeds",
+    "source_url": "https://tga.gov.au/feeds/alert/market-actions.xml",
+    "adapter": "rss",
+    "enabled": true,
+    "allowed_domains": [
+      "tga.gov.au",
+      "www.tga.gov.au"
+    ],
+    "description": "Official TGA RSS feed for market actions, including recalls, product alerts, and product corrections."
+  },
+  {
+    "id": "ca_health_canada_drug_products",
+    "name": "Health Canada — Drug products updates",
+    "country": "Canada",
+    "country_code": "CA",
+    "agency": "Health Canada",
+    "acronym": "Health Canada",
+    "official_home_url": "https://www.canada.ca/en/health-canada.html",
+    "approval_info_url": "https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/feed.html",
+    "source_url": "https://www.canada.ca/content/dam/hc-sc/migration/hc-sc/rss/dhp-mps/drugs-drogues-eng.xml",
+    "adapter": "rss",
+    "enabled": true,
+    "allowed_domains": [
+      "canada.ca",
+      "www.canada.ca",
+      "health-products.canada.ca"
+    ],
+    "description": "Official Health Canada Drug Products RSS feed. Captures new drug-product information and regulatory publications; AI filtering avoids treating every page update as a new approval."
+  },
+  {
+    "id": "ca_health_canada_health_product_recalls",
+    "name": "Health Canada — Health-product recalls and safety alerts",
+    "country": "Canada",
+    "country_code": "CA",
+    "agency": "Health Canada",
+    "acronym": "Health Canada",
+    "official_home_url": "https://www.canada.ca/en/health-canada.html",
+    "approval_info_url": "https://recalls-rappels.canada.ca/en/rss-feeds",
+    "source_url": "https://recalls-rappels.canada.ca/en/feed/health-products-alerts-recalls",
+    "adapter": "rss",
+    "enabled": true,
+    "allowed_domains": [
+      "recalls-rappels.canada.ca",
+      "www.canada.ca",
+      "canada.ca"
+    ],
+    "description": "Official Government of Canada RSS feed for health-product recalls and safety alerts, including medicines and medical devices."
   }
 ]
