@@ -13,6 +13,7 @@ import math
 import os
 import re
 import statistics
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -149,6 +150,11 @@ def build_company_index(items: list[dict[str, Any]]) -> tuple[dict[str, dict[str
 def parse_poly_market(raw: dict[str, Any]) -> dict[str, Any] | None:
     outcomes = json_value(raw.get("outcomes"), [])
     prices = json_value(raw.get("outcomePrices"), [])
+    if isinstance(outcomes, dict):
+        outcome_map = outcomes
+        outcomes = ["Yes", "No"] if ("yes" in outcome_map or "no" in outcome_map) else list(outcome_map.keys())
+        if not prices and isinstance(raw.get("outcomePrices"), list):
+            prices = raw.get("outcomePrices")
     if not isinstance(outcomes, list) or not isinstance(prices, list):
         return None
     yes_price = None
@@ -170,7 +176,7 @@ def parse_poly_market(raw: dict[str, Any]) -> dict[str, Any] | None:
         "external_event_id": str(raw.get("eventId") or raw.get("event_id") or "") or None,
         "question": str(raw.get("question") or "").strip(),
         "slug": raw.get("slug"),
-        "market_url": "https://polymarket.com/event/" + str(raw.get("slug")) if raw.get("slug") else None,
+        "market_url": "https://polymarket.com/event/" + str(raw.get("eventSlug") or raw.get("event_slug") or raw.get("slug")) if (raw.get("eventSlug") or raw.get("event_slug") or raw.get("slug")) else None,
         "description": str(raw.get("description") or "")[:6000],
         "outcomes": outcomes,
         "outcome_prices": prices,
@@ -179,9 +185,31 @@ def parse_poly_market(raw: dict[str, Any]) -> dict[str, Any] | None:
         "volume_usd": volume,
         "end_date": as_iso(end_date),
         "resolution_source": raw.get("resolutionSource") or raw.get("resolution_source"),
-        "token_ids": json_value(raw.get("clobTokenIds"), []),
+        "token_ids": (
+            json_value(raw.get("clobTokenIds"), [])
+            if raw.get("clobTokenIds")
+            else [
+                str(raw.get("outcomes", {}).get("yes", {}).get("tokenId") or ""),
+                str(raw.get("outcomes", {}).get("no", {}).get("tokenId") or ""),
+            ] if isinstance(raw.get("outcomes"), dict) else []
+        ),
         "raw_payload": raw,
     }
+
+
+def company_name_aliases(name: str) -> list[str]:
+    value = re.sub(
+        r"\\b(incorporated|inc|corporation|corp|company|co|limited|ltd|plc|ag|sa|nv|holdings|holding|group|technologies|technology)\\b",
+        " ",
+        str(name or "").lower(),
+    )
+    value = re.sub(r"[^a-z0-9 ]+", " ", value)
+    words = [x for x in value.split() if len(x) >= 4]
+    aliases: list[str] = []
+    if len(words) >= 2:
+        aliases.append(" ".join(words[:2]))
+    aliases.extend(words)
+    return list(dict.fromkeys(aliases))
 
 
 def market_matches_companies(market: dict[str, Any], company_index: dict[str, dict[str, Any]], ticker_to_items: dict[str, set[str]]) -> dict[str, Any]:
@@ -199,8 +227,8 @@ def market_matches_companies(market: dict[str, Any], company_index: dict[str, di
             tickers.append(ticker)
             names.append(company["company"])
             item_ids.update(ticker_to_items.get(ticker, set()))
-        name = company["company"].lower()
-        if len(name) >= 8 and name in text and ticker not in tickers:
+        aliases = company_name_aliases(company["company"])
+        if any(alias in text for alias in aliases) and ticker not in tickers:
             tickers.append(ticker)
             names.append(company["company"])
             item_ids.update(ticker_to_items.get(ticker, set()))
@@ -211,22 +239,77 @@ def market_matches_companies(market: dict[str, Any], company_index: dict[str, di
     }
 
 
-def fetch_polymarket_markets(session: requests.Session) -> list[dict[str, Any]]:
-    collected: list[dict[str, Any]] = []
-    for offset in (0, 500):
-        response = session.get(
-            POLYMARKET_MARKETS_URL,
-            params={"active": "true", "closed": "false", "limit": 500, "offset": offset},
-            timeout=(8, 35),
-        )
-        response.raise_for_status()
-        payload = response.json()
-        if not isinstance(payload, list) or not payload:
-            break
-        collected.extend(payload)
-        if len(payload) < 500:
-            break
-    return collected
+def fetch_polymarket_markets(
+    session: requests.Session,
+    company_index: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Search Polymarket for each tracked issuer, then fetch its individual event markets."""
+    collected: dict[str, dict[str, Any]] = {}
+    for ticker, company in company_index.items():
+        search_terms = company_name_aliases(company["company"])
+        # Prefer a two-word legal-name stem, then the strongest individual company name.
+        query = search_terms[0] if search_terms else company["company"]
+        try:
+            response = session.get(
+                "https://gamma-api.polymarket.com/public-search",
+                params={
+                    "q": query,
+                    "events_status": "active",
+                    "limit_per_type": 5,
+                    "search_profiles": "false",
+                    "search_tags": "false",
+                },
+                timeout=(8, 25),
+            )
+            response.raise_for_status()
+            search_result = response.json()
+        except requests.RequestException as exc:
+            LOG.warning("Polymarket company search failed for %s (%s): %s", ticker, query, exc)
+            continue
+        events = search_result.get("events") or []
+        for event in events[:5]:
+            event_id = str(event.get("id") or "")
+            if not event_id:
+                continue
+            try:
+                detail_response = session.get(
+                    f"https://gamma-api.polymarket.com/events/{event_id}",
+                    timeout=(8, 25),
+                )
+                detail_response.raise_for_status()
+                event_detail = detail_response.json()
+            except requests.RequestException as exc:
+                LOG.warning("Polymarket event detail failed for %s: %s", event_id, exc)
+                continue
+            if event_detail.get("closed") is True or event_detail.get("active") is False:
+                continue
+            event_title = str(event_detail.get("title") or event.get("title") or "")
+            event_description = str(event_detail.get("description") or "")
+            event_slug = event_detail.get("slug") or event.get("slug")
+            for market in event_detail.get("markets") or []:
+                if not isinstance(market, dict):
+                    continue
+                raw = dict(market)
+                raw["eventId"] = event_id
+                raw["eventSlug"] = event_slug
+                raw["eventTitle"] = event_title
+                raw["description"] = " ".join([
+                    event_title,
+                    event_description,
+                    str(market.get("description") or ""),
+                ])[:6000]
+                raw.setdefault("active", True)
+                raw.setdefault("closed", False)
+                key = str(raw.get("id") or raw.get("conditionId") or raw.get("slug") or "")
+                if key:
+                    collected[key] = raw
+        time.sleep(0.08)
+    LOG.info(
+        "Polymarket company search: %s issuers checked, %s event markets discovered",
+        len(company_index),
+        len(collected),
+    )
+    return list(collected.values())
 
 
 def fetch_poly_book(session: requests.Session, token_id: str) -> tuple[float | None, float | None, float | None]:
@@ -938,7 +1021,7 @@ def run() -> dict[str, Any]:
     market_observations = 0
     latest_market_rows: list[dict[str, Any]] = []
     try:
-        raw_markets = fetch_polymarket_markets(session)
+        raw_markets = fetch_polymarket_markets(session, companies)
         market_observations = store_polymarket_observations(db, session, raw_markets, companies, ticker_to_items)
         if companies:
             response = (
