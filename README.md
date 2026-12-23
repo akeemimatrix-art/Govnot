@@ -88,7 +88,7 @@ Create a Render Static Site from `akeemimatrix-art/Govnot`, branch `main`, using
 4. Confirm new rows appear in Supabase `intelligence_items`.
 5. Open the Render URL on your phone and add it to your home screen.
 
-The scheduled collector runs every four hours. GitHub scheduled jobs use UTC and may be delayed during high load; do not treat this as a guaranteed real-time alerting service. The World Bank macro snapshot workflow runs monthly.
+Changes to `config/sources.json` on `main` also trigger an immediate collector run. The scheduled collector runs every four hours. GitHub scheduled jobs use UTC and may be delayed during high load; do not treat this as a guaranteed real-time alerting service. The World Bank macro snapshot workflow runs monthly.
 
 ## 6. Initial sources and the 22-agency registry
 
