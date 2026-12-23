@@ -98,7 +98,7 @@ Changes to `config/sources.json` on `main` also trigger an immediate collector r
 - FDA openFDA Drugs@FDA submissions, 510(k) clearances, and PMA decisions.
 - EMA RSS news and new human medicines.
 - MHRA GOV.UK Atom feed.
-- SEC EDGAR form-filtered feeds for S-1, F-1, S-1/A and EFFECT filing milestones (configured; automated reachability/heartbeat validation is still pending).
+- SEC EDGAR form-filtered sources for S-1, F-1, S-1/A and EFFECT filing milestones are retained for manual review; the collector's automated requests returned HTTP 403, so they are not counted as live feeds.
 - Health Canada Drug Products RSS and health-product recalls/safety alerts.
 - Australian TGA RSS endpoints were tested but returned access failures; those entries are disabled for automated collection pending a stable alternative.
 
