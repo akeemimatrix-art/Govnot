@@ -21,6 +21,8 @@ from urllib.parse import urlparse
 
 import feedparser
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from bs4 import BeautifulSoup
 from google import genai
 from google.genai import types
@@ -96,11 +98,24 @@ def fetch_article_text(url: str, allowed_domains: list[str], session: requests.S
 def http_session() -> requests.Session:
     session = requests.Session()
     session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json, application/atom+xml, application/rss+xml, application/xml, text/xml, */*"})
+    retry = Retry(
+        total=2,
+        connect=2,
+        read=2,
+        status=2,
+        backoff_factor=1.0,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
+        respect_retry_after_header=True,
+    )
+    adapter = HTTPAdapter(max_retries=retry)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
     return session
 
 
 def fetch_rss(source: dict[str, Any], session: requests.Session) -> list[Article]:
-    response = session.get(source["source_url"], timeout=(10, 30))
+    response = session.get(source["source_url"], timeout=(10, 45))
     response.raise_for_status()
     parsed = feedparser.parse(response.content)
     articles: list[Article] = []
@@ -294,6 +309,41 @@ def content_hash(article: Article) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def is_transient_ai_error(exc: Exception) -> bool:
+    status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    try:
+        if int(status) in {408, 429, 500, 502, 503, 504}:
+            return True
+    except (TypeError, ValueError):
+        pass
+    message = str(exc).lower()
+    return any(token in message for token in (
+        "503", "unavailable", "resource_exhausted", "429",
+        "500", "502", "504", "timed out", "temporarily unavailable",
+    ))
+
+
+def generate_analysis(client: genai.Client, prompt: str, model: str):
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=AI_SCHEMA,
+        temperature=0.1,
+    )
+    try:
+        return client.models.generate_content(model=model, contents=prompt, config=config)
+    except Exception as primary_error:
+        fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash").strip()
+        if not is_transient_ai_error(primary_error) or not fallback_model or fallback_model == model:
+            raise
+        LOG.warning(
+            "Primary Gemini model %s returned a transient error; trying fallback model %s: %s",
+            model,
+            fallback_model,
+            str(primary_error)[:500],
+        )
+        return client.models.generate_content(model=fallback_model, contents=prompt, config=config)
+
+
 def analyse_article(article: Article, client: genai.Client, model: str) -> dict[str, Any]:
     evidence = "\n".join([
         f"Official source: {article.source.get('name')}",
@@ -317,15 +367,7 @@ Sentiment is the likely direction for the most directly affected issuer/asset, n
 Evidence:
 {evidence}
 """
-    response = client.models.generate_content(
-        model=model,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=AI_SCHEMA,
-            temperature=0.1,
-        ),
-    )
+    response = generate_analysis(client, prompt, model)
     result = json.loads(response.text or "{}")
     score = max(1, min(10, int(result.get("impact_score", 1))))
     confidence = max(0.0, min(1.0, float(result.get("confidence", 0.0))))
@@ -463,8 +505,8 @@ def send_telegram(article: Article, analysis: dict[str, Any]) -> bool:
         return False
 
 
-def persist_article(db: Client, article: Article, analysis: dict[str, Any], digest: str) -> bool:
-    row = {
+def article_base_row(article: Article, digest: str) -> dict[str, Any]:
+    return {
         "source_id": article.source["id"],
         "canonical_url": article.url,
         "external_id": article.external_id,
@@ -472,10 +514,36 @@ def persist_article(db: Client, article: Article, analysis: dict[str, Any], dige
         "summary": article.summary[:5_000],
         "body_text": article.body_text[:12_000],
         "published_at": article.published_at.isoformat() if article.published_at else None,
-        "country": analysis["country"],
+        "country": article.source.get("country") or "Unknown",
         "country_code": article.source.get("country_code"),
         "agency": article.source.get("agency"),
         "acronym": article.source.get("acronym"),
+        "analysis_status": "pending",
+        "analysis_error": None,
+        "raw_metadata": article.raw_metadata or {},
+        "content_hash": digest,
+        "updated_at": utc_now().isoformat(),
+    }
+
+
+def insert_pending_article(db: Client, article: Article, digest: str, error: str) -> bool:
+    row = article_base_row(article, digest)
+    row["analysis_error"] = error[:1_000]
+    try:
+        db.table("intelligence_items").insert(row).execute()
+        LOG.warning("Saved publication as pending analysis: %s", article.url)
+        return True
+    except Exception as exc:
+        message = str(exc).lower()
+        if "duplicate" in message or "23505" in message or "unique" in message:
+            LOG.info("Pending publication already exists: %s", article.url)
+            return False
+        raise
+
+
+def complete_pending_article(db: Client, article: Article, analysis: dict[str, Any], digest: str) -> None:
+    update = {
+        "country": analysis["country"],
         "sector": analysis["sector"],
         "product_type": analysis["product_type"],
         "event_type": analysis["event_type"],
@@ -489,15 +557,36 @@ def persist_article(db: Client, article: Article, analysis: dict[str, Any], dige
         "ai_confidence": analysis["ai_confidence"],
         "is_investment_relevant": analysis["is_investment_relevant"],
         "analysis_status": "complete",
-        "raw_metadata": article.raw_metadata or {},
+        "analysis_error": None,
         "content_hash": digest,
         "updated_at": utc_now().isoformat(),
     }
+    db.table("intelligence_items").update(update).eq("canonical_url", article.url).execute()
+
+
+def persist_article(db: Client, article: Article, analysis: dict[str, Any], digest: str) -> bool:
+    row = article_base_row(article, digest)
+    row.update({
+        "country": analysis["country"],
+        "sector": analysis["sector"],
+        "product_type": analysis["product_type"],
+        "event_type": analysis["event_type"],
+        "decision_status": analysis["decision_status"],
+        "sentiment": analysis["sentiment"],
+        "impact_score": analysis["impact_score"],
+        "why_it_matters": analysis["why_it_matters"],
+        "assets_affected": analysis["assets_affected"],
+        "companies": analysis["companies"],
+        "tickers": analysis["tickers"],
+        "ai_confidence": analysis["ai_confidence"],
+        "is_investment_relevant": analysis["is_investment_relevant"],
+        "analysis_status": "complete",
+        "analysis_error": None,
+    })
     try:
         db.table("intelligence_items").insert(row).execute()
         return True
     except Exception as exc:
-        # Unique URL conflicts are duplicates; other errors are reported.
         message = str(exc).lower()
         if "duplicate" in message or "23505" in message or "unique" in message:
             LOG.info("Duplicate publication skipped: %s", article.url)
@@ -528,7 +617,7 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
     max_age = int(os.getenv("MAX_AGE_DAYS", "14"))
     max_new_items_per_source = get_max_new_items_per_source()
     since = (utc_now() - timedelta(days=max_age)).date()
-    stats: dict[str, Any] = {"sources_checked": 0, "items_seen": 0, "items_inserted": 0, "alerts_sent": 0, "errors": []}
+    stats: dict[str, Any] = {"sources_checked": 0, "items_seen": 0, "items_inserted": 0, "items_analyzed": 0, "items_pending": 0, "alerts_sent": 0, "errors": []}
     db: Client | None = None
     ai_client: genai.Client | None = None
     if not dry_run:
@@ -542,9 +631,16 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
     session = http_session()
     started_at = utc_now()
 
-    LOG.info("Per-source new-item limit: %s", max_new_items_per_source)
+    fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash").strip()
+    LOG.info(
+        "Per-source new-item limit: %s; primary model: %s; fallback model: %s",
+        max_new_items_per_source,
+        model,
+        fallback_model or "disabled",
+    )
     for source in active_sources:
         stats["sources_checked"] += 1
+        source_error: str | None = None
         source_new_items = 0
         try:
             LOG.info("Checking %s", source["name"])
@@ -554,12 +650,20 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                 if not is_recent(article.published_at, max_age):
                     continue
 
-                # Check for duplicates before downloading page text or calling Gemini.
+                existing_row = None
                 if not dry_run:
                     assert db is not None and ai_client is not None
-                    existing = db.table("intelligence_items").select("id").eq("canonical_url", article.url).limit(1).execute()
+                    existing = (
+                        db.table("intelligence_items")
+                        .select("id,analysis_status")
+                        .eq("canonical_url", article.url)
+                        .limit(1)
+                        .execute()
+                    )
                     if existing.data:
-                        continue
+                        existing_row = existing.data[0]
+                        if existing_row.get("analysis_status") == "complete":
+                            continue
 
                 article.body_text = fetch_article_text(article.url, source.get("allowed_domains", []), session)
                 if not article.summary and article.body_text:
@@ -571,35 +675,73 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                     source_new_items += 1
                 else:
                     assert db is not None and ai_client is not None
-                    analysis = analyse_article(article, ai_client, model)
-                    if persist_article(db, article, analysis, content_hash(article)):
-                        stats["items_inserted"] += 1
+                    digest = content_hash(article)
+                    try:
+                        analysis = analyse_article(article, ai_client, model)
+                    except Exception as analysis_exc:
+                        error_text = str(analysis_exc)[:1_000]
+                        LOG.exception("AI analysis failed for %s; preserving it as pending", article.url)
+                        stats["items_pending"] += 1
+                        stats["errors"].append({
+                            "source_id": source["id"],
+                            "error": f"AI analysis pending: {error_text}",
+                        })
+                        if existing_row:
+                            db.table("intelligence_items").update({
+                                "analysis_error": error_text,
+                                "updated_at": utc_now().isoformat(),
+                            }).eq("canonical_url", article.url).execute()
+                        else:
+                            if insert_pending_article(db, article, digest, error_text):
+                                stats["items_inserted"] += 1
                         source_new_items += 1
-                        if analysis["is_investment_relevant"] and analysis["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
-                            # ntfy is the primary push channel; Telegram remains an optional fallback.
-                            notification_sent = send_ntfy(article, analysis) or send_telegram(article, analysis)
-                            if notification_sent:
-                                db.table("intelligence_items").update({"notification_sent_at": utc_now().isoformat()}).eq("canonical_url", article.url).execute()
-                                stats["alerts_sent"] += 1
+                        if source_new_items >= max_new_items_per_source:
+                            break
+                        continue
+
+                    if existing_row:
+                        complete_pending_article(db, article, analysis, digest)
+                        stats["items_analyzed"] += 1
+                    elif persist_article(db, article, analysis, digest):
+                        stats["items_inserted"] += 1
+                        stats["items_analyzed"] += 1
+                    else:
+                        continue
+
+                    source_new_items += 1
+                    if analysis["is_investment_relevant"] and analysis["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
+                        notification_sent = send_ntfy(article, analysis) or send_telegram(article, analysis)
+                        if notification_sent:
+                            db.table("intelligence_items").update({
+                                "notification_sent_at": utc_now().isoformat()
+                            }).eq("canonical_url", article.url).execute()
+                            stats["alerts_sent"] += 1
 
                 if source_new_items >= max_new_items_per_source:
                     LOG.info(
-                        "Reached per-source limit (%s) for %s; remaining items can be collected in later runs",
+                        "Reached per-source processing limit (%s) for %s; remaining items can be collected in later runs",
                         max_new_items_per_source,
                         source["id"],
                     )
                     break
-        except Exception as exc:  # isolate a failing source so other regulators still run
+        except Exception as exc:
+            source_error = str(exc)[:1_000]
             LOG.exception("Source failed: %s", source["id"])
-            stats["errors"].append({"source_id": source["id"], "error": str(exc)[:1_000]})
+            stats["errors"].append({"source_id": source["id"], "error": source_error})
         finally:
             if db:
                 try:
-                    db.table("source_registry").update({"last_checked_at": utc_now().isoformat()}).eq("id", source["id"]).execute()
+                    heartbeat = {
+                        "last_checked_at": utc_now().isoformat(),
+                        "last_error": source_error,
+                    }
+                    if source_error is None:
+                        heartbeat["last_success_at"] = utc_now().isoformat()
+                    db.table("source_registry").update(heartbeat).eq("id", source["id"]).execute()
                 except Exception:
                     LOG.debug("Could not update source heartbeat for %s", source["id"])
 
-    stats["status"] = "failed" if stats["errors"] and not stats["items_inserted"] else ("partial" if stats["errors"] else "success")
+    stats["status"] = "failed" if stats["errors"] and not (stats["items_inserted"] or stats["items_analyzed"]) else ("partial" if stats["errors"] or stats["items_pending"] else "success")
     stats["started_at"] = started_at.isoformat()
     stats["finished_at"] = utc_now().isoformat()
     LOG.info("Run summary: %s", json.dumps(stats))
@@ -615,7 +757,7 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                 "items_inserted": stats["items_inserted"],
                 "alerts_sent": stats["alerts_sent"],
                 "errors": stats["errors"],
-                "metadata": {"max_age_days": max_age, "model": model},
+                "metadata": {"max_age_days": max_age, "model": model, "fallback_model": fallback_model, "items_analyzed": stats["items_analyzed"], "items_pending": stats["items_pending"], "max_new_items_per_source": max_new_items_per_source},
             }).execute()
         except Exception as exc:
             LOG.warning("Could not write collector run log: %s", exc)
