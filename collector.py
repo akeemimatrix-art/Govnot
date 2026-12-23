@@ -414,6 +414,7 @@ def analyse_article(article: Article, client: genai.Client, model: str) -> dict[
         f"Country/region: {article.source.get('country')}",
         f"Agency: {article.source.get('agency')} ({article.source.get('acronym')})",
         f"Publication date: {article.published_at.isoformat() if article.published_at else 'unknown'}",
+        f"Forecast analysis date: {utc_now().isoformat()}",
         f"Headline: {article.title}",
         f"Source summary: {article.summary[:5000]}",
         f"Article text: {article.body_text[:10000]}",
@@ -473,7 +474,7 @@ Evidence:
         catalyst_probability = 0
         catalyst_horizon = 0
     elif catalyst_status == "forecastable" and catalyst_deadline_exceeds_horizon(
-        catalyst_question, catalyst_horizon, article.published_at.date() if article.published_at else None
+        catalyst_question, catalyst_horizon, utc_now().date()
     ):
         catalyst_status = "unforecastable"
         catalyst_probability = 0
