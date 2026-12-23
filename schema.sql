@@ -374,3 +374,34 @@ alter table public.catalyst_forecasts
  add column if not exists polymarket_spread_pct numeric(8,4),
  add column if not exists polymarket_end_date timestamptz,
  add column if not exists polymarket_resolution_source text;
+
+
+create table if not exists public.forecast_option_checks (
+  id uuid primary key default gen_random_uuid(),
+  forecast_id uuid not null references public.catalyst_forecasts(id) on delete cascade,
+  contract_symbol text not null,
+  option_type text not null check(option_type in ('call','put')),
+  expiration date not null,
+  horizon_code text not null check(horizon_code in ('1d','7d','30d','90d')),
+  scheduled_for timestamptz not null,
+  baseline_bid numeric(20,8),
+  baseline_ask numeric(20,8),
+  baseline_midpoint numeric(20,8) not null,
+  observed_bid numeric(20,8),
+  observed_ask numeric(20,8),
+  observed_midpoint numeric(20,8),
+  observed_at timestamptz,
+  actual_return_pct numeric(12,6),
+  check_status text not null default 'pending'
+    check(check_status in ('pending','complete','missing_price','invalidated','expired')),
+  created_at timestamptz not null default now(),
+  unique(forecast_id,contract_symbol,horizon_code)
+);
+create index if not exists forecast_option_checks_due_idx
+ on public.forecast_option_checks(check_status,scheduled_for);
+alter table public.forecast_option_checks enable row level security;
+drop policy if exists "Public read forecast option checks" on public.forecast_option_checks;
+create policy "Public read forecast option checks"
+ on public.forecast_option_checks for select to anon, authenticated using (true);
+grant select on public.forecast_option_checks to anon, authenticated;
+select 'option performance checks ready' as status;
