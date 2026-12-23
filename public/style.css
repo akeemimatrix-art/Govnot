@@ -242,3 +242,6 @@ h1{font-family:'DM Serif Display',Georgia,serif;font-size:clamp(43px,6.3vw,70px)
 .poly-context-prob{font-family:'DM Serif Display',Georgia,serif;font-size:22px;line-height:1;color:#99612f;white-space:nowrap}
 .poly-context-row .forecast-meta{margin-top:4px}
 .poly-context-row .consensus-link{display:inline-block;margin-top:5px}
+
+.paper-scenario span[data-profit]{display:block;font-family:'DM Mono',monospace;font-size:8px;line-height:1.4;color:#6f7067;margin-top:3px}
+.paper-scenario.loss span[data-profit]{color:#a13d33}
