@@ -614,6 +614,11 @@ def article_base_row(article: Article, digest: str) -> dict[str, Any]:
         "acronym": article.source.get("acronym"),
         "analysis_status": "pending",
         "analysis_error": None,
+        "market_impact_summary": None,
+        "market_move_drivers": [],
+        "stock_implications": [],
+        "market_analysis_status": "pending",
+        "market_analysis_error": None,
         "raw_metadata": article.raw_metadata or {},
         "content_hash": digest,
         "updated_at": utc_now().isoformat(),
@@ -650,6 +655,12 @@ def complete_pending_article(db: Client, article: Article, analysis: dict[str, A
         "tickers": analysis["tickers"],
         "ai_confidence": analysis["ai_confidence"],
         "is_investment_relevant": analysis["is_investment_relevant"],
+        "market_impact_summary": analysis["market_impact_summary"],
+        "market_move_drivers": analysis["market_move_drivers"],
+        "stock_implications": analysis["stock_implications"],
+        "market_analysis_status": "complete",
+        "market_analysis_error": None,
+        "market_analysis_updated_at": utc_now().isoformat(),
         "analysis_status": "complete",
         "analysis_error": None,
         "content_hash": digest,
@@ -674,6 +685,12 @@ def persist_article(db: Client, article: Article, analysis: dict[str, Any], dige
         "tickers": analysis["tickers"],
         "ai_confidence": analysis["ai_confidence"],
         "is_investment_relevant": analysis["is_investment_relevant"],
+        "market_impact_summary": analysis["market_impact_summary"],
+        "market_move_drivers": analysis["market_move_drivers"],
+        "stock_implications": analysis["stock_implications"],
+        "market_analysis_status": "complete",
+        "market_analysis_error": None,
+        "market_analysis_updated_at": utc_now().isoformat(),
         "analysis_status": "complete",
         "analysis_error": None,
     })
@@ -749,14 +766,17 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                     assert db is not None and ai_client is not None
                     existing = (
                         db.table("intelligence_items")
-                        .select("id,analysis_status")
+                        .select("id,analysis_status,market_analysis_status")
                         .eq("canonical_url", article.url)
                         .limit(1)
                         .execute()
                     )
                     if existing.data:
                         existing_row = existing.data[0]
-                        if existing_row.get("analysis_status") == "complete":
+                        if (
+                            existing_row.get("analysis_status") == "complete"
+                            and existing_row.get("market_analysis_status") == "complete"
+                        ):
                             continue
 
                 article.body_text = fetch_article_text(article.url, source.get("allowed_domains", []), session)
@@ -782,7 +802,8 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                         })
                         if existing_row:
                             db.table("intelligence_items").update({
-                                "analysis_error": error_text,
+                                "market_analysis_status": "pending",
+                                "market_analysis_error": error_text,
                                 "updated_at": utc_now().isoformat(),
                             }).eq("canonical_url", article.url).execute()
                         else:
