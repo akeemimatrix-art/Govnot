@@ -55,7 +55,7 @@ AI_SCHEMA: dict[str, Any] = {
         "catalyst_forecast_status": {"type": "STRING", "enum": ["forecastable", "resolved", "unforecastable"]},
         "catalyst_forecast_question": {"type": "STRING"},
         "catalyst_probability_pct": {"type": "INTEGER", "minimum": 0, "maximum": 100},
-        "catalyst_probability_horizon_days": {"type": "INTEGER", "minimum": 0, "maximum": 365},
+        "catalyst_probability_horizon_days": {"type": "INTEGER", "minimum": 0, "maximum": 1825},
         "catalyst_probability_confidence_pct": {"type": "INTEGER", "minimum": 0, "maximum": 100},
         "catalyst_probability_rationale": {"type": "STRING"},
         "catalyst_probability_drivers": {"type": "ARRAY", "items": {"type": "STRING"}, "maxItems": 6},
@@ -411,7 +411,7 @@ INVESTOR-FOCUSED STOCK MAPPING IS REQUIRED:
 EVENT PROBABILITY IS A DIFFERENT FORECAST FROM STOCK-PRICE MOVEMENT:
 - Set catalyst_forecast_status to "resolved" when the precise event in this notice has already happened (e.g. an approval was granted, a recall issued, or an offering became effective). Do not assign a future probability to an event that is already resolved.
 - Set it to "forecastable" only when the evidence describes a specific, unresolved, binary future milestone for a named company/product/project (e.g. whether a pending application will be approved). Write that question in a way that can later be marked yes or no.
-- For an unresolved event, estimate catalyst_probability_pct from the official evidence, the procedural stage, known review timelines, disclosed risks, and historical base rates only when the evidence actually supports them. Do not invent a base rate. Give a 0–100 estimate, a horizon from 1 to 365 days, a 0–100 confidence measure, and the main evidence. A forecast is a model judgement, not a fact.
+- For an unresolved event, estimate catalyst_probability_pct from the official evidence, the procedural stage, known review timelines, disclosed risks, and historical base rates only when the evidence actually supports them. Do not invent a base rate. Give a 0–100 estimate, a horizon from 1 to 1825 days (up to five years), a 0–100 confidence measure, and the main evidence. If the source gives a dated milestone, set the horizon to match that date; do not use a 365-day horizon for a milestone several years away. A forecast is a model judgement, not a fact.
 - If the source does not support a measurable future event, set status to "unforecastable", probability and horizon to 0, and say why. Do not invent a future deadline merely to fill the fields.
 - catalyst_probability_pct means probability the named event happens within the stated horizon. It is NOT the probability the stock price rises.
 - Do not use Polymarket or other prediction-market prices as if they were your own probability. Those are stored separately as market consensus.
@@ -430,7 +430,7 @@ Evidence:
         else "unforecastable"
     )
     catalyst_question = str(result.get("catalyst_forecast_question") or "").strip()[:700]
-    catalyst_horizon = max(0, min(365, int(result.get("catalyst_probability_horizon_days", 0) or 0)))
+    catalyst_horizon = max(0, min(1825, int(result.get("catalyst_probability_horizon_days", 0) or 0)))
     catalyst_probability = max(0, min(100, int(result.get("catalyst_probability_pct", 0) or 0)))
     if catalyst_status == "forecastable" and (not catalyst_question or catalyst_horizon < 1):
         catalyst_status = "unforecastable"
