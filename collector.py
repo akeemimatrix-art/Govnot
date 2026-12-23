@@ -379,28 +379,33 @@ def catalyst_deadline_exceeds_horizon(question: str, horizon_days: int, as_of: d
     reference = as_of or date.today()
     month_map = {name.lower(): index for index, name in enumerate(calendar.month_name) if name}
     month_pattern = "|".join(month_map)
-    patterns = [
-        rf"\b(?:by|before|on|no later than|expected by|target(?:ed)? for)\s+({month_pattern})\s+(\d{{1,2}}\s*,?\s+)?(20\d{{2}})\b",
-        r"\b(?:by|before|on|no later than)\s+(20\d{2})-(\d{2})-(\d{2})\b",
-    ]
-    for pattern in patterns:
-        match = re.search(pattern, question, flags=re.IGNORECASE)
-        if not match:
-            continue
+    month_match = re.search(
+        rf"\b(?:by|before|on|no later than|expected by|targeted for)\s+({month_pattern})\s+(?:(\d{{1,2}}),?\s+)?(20\d{{2}})\b",
+        question,
+        flags=re.IGNORECASE,
+    )
+    target: date | None = None
+    if month_match:
         try:
-            if match.re.pattern.startswith(r"\b(?:by|before|on|no later"):
-                year = int(match.group(3))
-                month = month_map[match.group(1).lower()]
-                day_text = match.group(2) or "1"
-                day = int(re.sub(r"\D", "", day_text) or 1)
-            else:
-                year, month, day = (int(match.group(i)) for i in (1, 2, 3))
+            year = int(month_match.group(3))
+            month = month_map[month_match.group(1).lower()]
+            day = int(month_match.group(2) or 1)
             target = date(year, month, min(day, calendar.monthrange(year, month)[1]))
         except (ValueError, TypeError):
-            continue
-        if (target - reference).days > horizon_days + 45:
-            return True
-    return False
+            target = None
+    if target is None:
+        iso_match = re.search(
+            r"\b(?:by|before|on|no later than)\s+(20\d{2})-(\d{2})-(\d{2})\b",
+            question,
+            flags=re.IGNORECASE,
+        )
+        if iso_match:
+            try:
+                target = date(*(int(iso_match.group(i)) for i in (1, 2, 3)))
+            except ValueError:
+                target = None
+    return bool(target and (target - reference).days > horizon_days + 45)
+
 
 
 def analyse_article(article: Article, client: genai.Client, model: str) -> dict[str, Any]:
