@@ -735,6 +735,14 @@ def persist_article(db: Client, article: Article, analysis: dict[str, Any], dige
         raise
 
 
+
+def is_new_alert_candidate(existing_row: dict[str, Any] | None) -> bool:
+    """Only alert for new items or previously pending items, never historical reanalysis."""
+    if existing_row is None:
+        return True
+    return existing_row.get("analysis_status") != "complete" and not existing_row.get("notification_sent_at")
+
+
 def get_max_new_items_per_source() -> int:
     raw_value = os.getenv("MAX_NEW_ITEMS_PER_SOURCE", "5").strip()
     try:
@@ -796,7 +804,7 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                     assert db is not None and ai_client is not None
                     existing = (
                         db.table("intelligence_items")
-                        .select("id,analysis_status,market_analysis_status")
+                        .select("id,analysis_status,market_analysis_status,notification_sent_at")
                         .eq("canonical_url", article.url)
                         .limit(1)
                         .execute()
@@ -854,7 +862,7 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                         continue
 
                     source_new_items += 1
-                    if analysis["is_investment_relevant"] and analysis["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
+                    if is_new_alert_candidate(existing_row) and analysis["is_investment_relevant"] and analysis["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
                         notification_sent = send_ntfy(article, analysis) or send_telegram(article, analysis)
                         if notification_sent:
                             db.table("intelligence_items").update({
