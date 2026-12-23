@@ -348,33 +348,26 @@ def collect_usaspending(session: requests.Session, company: dict[str, str], cuto
     payload = post_json(session, USASPENDING_API, {
         "filters": {
             "recipient_search_text": [company["company"]],
-            "award_type_codes": ["A", "B", "C", "D", "02", "03", "04", "05"],
+            "award_type_codes": ["A", "B", "C", "D"],
             "time_period": [{
                 "start_date": cutoff.date().isoformat(),
                 "end_date": now_utc().date().isoformat(),
-                "date_type": "action_date",
             }],
         },
         "fields": [
             "Award ID",
             "Recipient Name",
-            "Recipient UEI",
             "Award Amount",
             "Award Type",
             "Awarding Agency",
             "Awarding Sub Agency",
-            "Contract Award Type",
             "Description",
             "Start Date",
             "End Date",
-            "Last Modified Date",
-            "Base Obligation Date",
             "generated_internal_id",
         ],
         "limit": 10,
         "page": 1,
-        "sort": "Last Modified Date",
-        "order": "desc",
     })
     articles: list[Article] = []
     for award in payload.get("results") or []:
