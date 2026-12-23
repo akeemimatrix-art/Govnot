@@ -505,6 +505,17 @@ def persist_article(db: Client, article: Article, analysis: dict[str, Any], dige
         raise
 
 
+def get_max_new_items_per_source() -> int:
+    raw_value = os.getenv("MAX_NEW_ITEMS_PER_SOURCE", "5").strip()
+    try:
+        limit = int(raw_value)
+    except ValueError as exc:
+        raise RuntimeError("MAX_NEW_ITEMS_PER_SOURCE must be an integer from 1 to 100") from exc
+    if not 1 <= limit <= 100:
+        raise RuntimeError("MAX_NEW_ITEMS_PER_SOURCE must be an integer from 1 to 100")
+    return limit
+
+
 def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict[str, Any]:
     sources = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
     if only_source:
@@ -515,6 +526,7 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
     if only_source and sources and sources[0].get("adapter") != "manual_review":
         active_sources = [sources[0]] if sources[0].get("enabled") else []
     max_age = int(os.getenv("MAX_AGE_DAYS", "14"))
+    max_new_items_per_source = get_max_new_items_per_source()
     since = (utc_now() - timedelta(days=max_age)).date()
     stats: dict[str, Any] = {"sources_checked": 0, "items_seen": 0, "items_inserted": 0, "alerts_sent": 0, "errors": []}
     db: Client | None = None
@@ -530,8 +542,10 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
     session = http_session()
     started_at = utc_now()
 
+    LOG.info("Per-source new-item limit: %s", max_new_items_per_source)
     for source in active_sources:
         stats["sources_checked"] += 1
+        source_new_items = 0
         try:
             LOG.info("Checking %s", source["name"])
             articles = fetch_source(source, session, since)
@@ -539,26 +553,42 @@ def run_collector(dry_run: bool = False, only_source: str | None = None) -> dict
                 stats["items_seen"] += 1
                 if not is_recent(article.published_at, max_age):
                     continue
+
+                # Check for duplicates before downloading page text or calling Gemini.
+                if not dry_run:
+                    assert db is not None and ai_client is not None
+                    existing = db.table("intelligence_items").select("id").eq("canonical_url", article.url).limit(1).execute()
+                    if existing.data:
+                        continue
+
                 article.body_text = fetch_article_text(article.url, source.get("allowed_domains", []), session)
                 if not article.summary and article.body_text:
                     article.summary = article.body_text[:2_000]
+
                 if dry_run:
                     LOG.info("DRY RUN: %s | %s | %s", article.published_at, article.title, article.url)
                     stats["items_inserted"] += 1
-                    continue
-                assert db is not None and ai_client is not None
-                existing = db.table("intelligence_items").select("id").eq("canonical_url", article.url).limit(1).execute()
-                if existing.data:
-                    continue
-                analysis = analyse_article(article, ai_client, model)
-                if persist_article(db, article, analysis, content_hash(article)):
-                    stats["items_inserted"] += 1
-                    if analysis["is_investment_relevant"] and analysis["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
-                        # ntfy is the primary push channel; Telegram remains an optional fallback.
-                        notification_sent = send_ntfy(article, analysis) or send_telegram(article, analysis)
-                        if notification_sent:
-                            db.table("intelligence_items").update({"notification_sent_at": utc_now().isoformat()}).eq("canonical_url", article.url).execute()
-                            stats["alerts_sent"] += 1
+                    source_new_items += 1
+                else:
+                    assert db is not None and ai_client is not None
+                    analysis = analyse_article(article, ai_client, model)
+                    if persist_article(db, article, analysis, content_hash(article)):
+                        stats["items_inserted"] += 1
+                        source_new_items += 1
+                        if analysis["is_investment_relevant"] and analysis["impact_score"] >= int(os.getenv("ALERT_IMPACT_THRESHOLD", "8")):
+                            # ntfy is the primary push channel; Telegram remains an optional fallback.
+                            notification_sent = send_ntfy(article, analysis) or send_telegram(article, analysis)
+                            if notification_sent:
+                                db.table("intelligence_items").update({"notification_sent_at": utc_now().isoformat()}).eq("canonical_url", article.url).execute()
+                                stats["alerts_sent"] += 1
+
+                if source_new_items >= max_new_items_per_source:
+                    LOG.info(
+                        "Reached per-source limit (%s) for %s; remaining items can be collected in later runs",
+                        max_new_items_per_source,
+                        source["id"],
+                    )
+                    break
         except Exception as exc:  # isolate a failing source so other regulators still run
             LOG.exception("Source failed: %s", source["id"])
             stats["errors"].append({"source_id": source["id"], "error": str(exc)[:1_000]})
