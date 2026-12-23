@@ -85,8 +85,8 @@ class CollectorUtilityTests(unittest.TestCase):
         }
         for source_id, form_filter in forms.items():
             source = by_id[source_id]
-            self.assertTrue(source["enabled"])
-            self.assertEqual(source["adapter"], "rss")
+            self.assertFalse(source["enabled"])
+            self.assertEqual(source["adapter"], "manual_review")
             self.assertIn(form_filter, source["source_url"])
             self.assertIn("sec.gov", source["allowed_domains"])
 
