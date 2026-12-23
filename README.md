@@ -11,7 +11,7 @@ GovSignal monitors official government announcements and regulatory decisions, e
 - Official-source registry for the 22 medicine/device regulators in the supplied list.
 - Working collectors for official FDA, EMA, MHRA, Australian TGA, and Health Canada feeds, including approval/decision notices and safety actions.
 - A conservative source policy: agencies without a confirmed machine-readable feed/API are registered but disabled until their endpoint and terms are checked. We do not pretend every regulator has a public RSS/API.
-- Gemini structured-output analysis for country, regulator, sector, event type, approval/denial/safety action, impact score, sentiment, affected assets, companies/tickers, and a concise explanation.
+- Gemini structured-output analysis for country, regulator, sector, event type, approval/denial/safety action, impact score, sentiment, affected assets, companies/tickers, and a concise explanation. A stable fallback model is tried for transient model outages, and source records are stored as pending for later analysis instead of being dropped.
 - Supabase Postgres schema with public read-only dashboard access and service-role-only writes.
 - GitHub Actions: collector every four hours, macro indicators monthly, and manual workflow dispatch.
 - ntfy push alerts for scores at or above 8/10, with duplicate alerts prevented in Postgres.
@@ -88,7 +88,7 @@ Create a Render Static Site from `akeemimatrix-art/Govnot`, branch `main`, using
 4. Confirm new rows appear in Supabase `intelligence_items`.
 5. Open the Render URL on your phone and add it to your home screen.
 
-Changes to `config/sources.json` on `main` also trigger an immediate collector run. The collector processes up to five new publications per source per run by default, skipping duplicates before downloading full article text or calling Gemini. This keeps AI usage and run time bounded; any remaining recent items are picked up by later runs. The scheduled collector runs every four hours. GitHub scheduled jobs use UTC and may be delayed during high load; do not treat this as a guaranteed real-time alerting service. The World Bank macro snapshot workflow runs monthly.
+Changes to `config/sources.json` on `main` also trigger an immediate collector run. The collector processes up to five new publications per source per run by default, skipping completed duplicates before downloading full article text or calling Gemini. If both AI models are temporarily unavailable, a publication is stored with pending analysis and retried automatically on a later run. This keeps AI usage and run time bounded; any remaining recent items are picked up by later runs. The scheduled collector runs every four hours. GitHub scheduled jobs use UTC and may be delayed during high load; do not treat this as a guaranteed real-time alerting service. The World Bank macro snapshot workflow runs monthly.
 
 ## 6. Initial sources and the 22-agency registry
 
