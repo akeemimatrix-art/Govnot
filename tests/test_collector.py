@@ -1,10 +1,32 @@
 from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
 import unittest
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime
 
 
 class CollectorUtilityTests(unittest.TestCase):
+    def test_new_regulator_feeds_are_enabled_and_domain_restricted(self):
+        config_path = Path(__file__).resolve().parents[1] / "config" / "sources.json"
+        sources = json.loads(config_path.read_text(encoding="utf-8"))
+        by_id = {source["id"]: source for source in sources}
+
+        expected_ids = {
+            "au_tga_regulatory_decision_notices",
+            "au_tga_market_actions",
+            "ca_health_canada_drug_products",
+            "ca_health_canada_health_product_recalls",
+        }
+        self.assertTrue(expected_ids.issubset(by_id))
+
+        for source_id in expected_ids:
+            source = by_id[source_id]
+            self.assertTrue(source["enabled"])
+            self.assertEqual(source["adapter"], "rss")
+            self.assertTrue(source["source_url"].startswith("https://"))
+            self.assertTrue(source["allowed_domains"])
+
     def test_parse_datetime_assumes_utc_for_naive_values(self):
         parsed = parse_datetime("2026-12-21 10:30:00")
         self.assertIsNotNone(parsed)
