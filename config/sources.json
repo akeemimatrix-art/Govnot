@@ -570,5 +570,135 @@
       "canada.ca"
     ],
     "description": "Official Government of Canada RSS feed for health-product recalls and safety alerts, including medicines and medical devices."
+  },
+  {
+    "id": "us_sec_public_offerings",
+    "name": "US SEC — Public offering and IPO registration filings",
+    "country": "United States",
+    "country_code": "US",
+    "agency": "Securities and Exchange Commission",
+    "acronym": "SEC",
+    "official_home_url": "https://www.sec.gov/",
+    "approval_info_url": "https://www.sec.gov/resources-small-businesses/going-public",
+    "source_url": "https://www.sec.gov/search-filings",
+    "adapter": "manual_review",
+    "enabled": false,
+    "allowed_domains": [
+      "sec.gov",
+      "www.sec.gov",
+      "data.sec.gov"
+    ],
+    "description": "Official EDGAR filing discovery for S-1/F-1 registration statements, amendments, effectiveness notices and prospectus filings. A form-specific incremental feed must be validated before automation. A registration filing is not itself SEC approval; effectiveness is a separate milestone."
+  },
+  {
+    "id": "us_fcc_equipment_authorization",
+    "name": "US FCC — Radio equipment authorisations",
+    "country": "United States",
+    "country_code": "US",
+    "agency": "Federal Communications Commission",
+    "acronym": "FCC",
+    "official_home_url": "https://www.fcc.gov/",
+    "approval_info_url": "https://www.fcc.gov/general/equipment-authorization-procedures",
+    "source_url": "https://opendata.fcc.gov/Engineering-Technology/EAS-Equipment-Authorization-Grantee-Registrations/3b3k-34jp",
+    "adapter": "manual_review",
+    "enabled": false,
+    "allowed_domains": [
+      "fcc.gov",
+      "www.fcc.gov",
+      "opendata.fcc.gov"
+    ],
+    "description": "Official equipment authorisation and grantee data for radio-frequency devices. Dataset change detection and product-level matching are required before enabling."
+  },
+  {
+    "id": "us_faa_aircraft_certification",
+    "name": "US FAA — Aircraft and aerospace certification",
+    "country": "United States",
+    "country_code": "US",
+    "agency": "Federal Aviation Administration",
+    "acronym": "FAA",
+    "official_home_url": "https://www.faa.gov/",
+    "approval_info_url": "https://www.faa.gov/aircraft/air_cert/airworthiness_certification",
+    "source_url": "https://www.faa.gov/aircraft/air_cert/airworthiness_certification",
+    "adapter": "manual_review",
+    "enabled": false,
+    "allowed_domains": [
+      "faa.gov",
+      "www.faa.gov"
+    ],
+    "description": "Official aircraft design, production and airworthiness certification information. Applicant/project tracking and decision-event extraction are required before automation."
+  },
+  {
+    "id": "us_epa_pesticide_registration",
+    "name": "US EPA — Pesticide product registrations",
+    "country": "United States",
+    "country_code": "US",
+    "agency": "Environmental Protection Agency",
+    "acronym": "EPA",
+    "official_home_url": "https://www.epa.gov/",
+    "approval_info_url": "https://www.epa.gov/pesticide-registration/about-pesticide-registration",
+    "source_url": "https://www.epa.gov/pesticide-registration/about-pesticide-registration",
+    "adapter": "manual_review",
+    "enabled": false,
+    "allowed_domains": [
+      "epa.gov",
+      "www.epa.gov"
+    ],
+    "description": "Official EPA pesticide registration and product authorisation information. Registration decisions can govern whether products may be sold or distributed; a dated decision feed must be validated."
+  },
+  {
+    "id": "us_epa_ts ca_new_chemicals",
+    "name": "US EPA — TSCA new chemical reviews",
+    "country": "United States",
+    "country_code": "US",
+    "agency": "Environmental Protection Agency",
+    "acronym": "EPA / TSCA",
+    "official_home_url": "https://www.epa.gov/",
+    "approval_info_url": "https://www.epa.gov/reviewing-new-chemicals-under-toxic-substances-control-act-tsca/basic-information-review-new",
+    "source_url": "https://www.epa.gov/reviewing-new-chemicals-under-toxic-substances-control-act-tsca/premanufacture-notices-pmns-and",
+    "adapter": "manual_review",
+    "enabled": false,
+    "allowed_domains": [
+      "epa.gov",
+      "www.epa.gov"
+    ],
+    "description": "Official TSCA Premanufacture Notice and Significant New Use Notice status and determinations. Table/API change detection is required; notice receipt must not be treated as final authorisation."
+  },
+  {
+    "id": "us_ferc_hydropower_licensing",
+    "name": "US FERC — Energy project permits and hydropower licences",
+    "country": "United States",
+    "country_code": "US",
+    "agency": "Federal Energy Regulatory Commission",
+    "acronym": "FERC",
+    "official_home_url": "https://www.ferc.gov/",
+    "approval_info_url": "https://www.ferc.gov/licensing",
+    "source_url": "https://www.ferc.gov/licensing",
+    "adapter": "manual_review",
+    "enabled": false,
+    "allowed_domains": [
+      "ferc.gov",
+      "www.ferc.gov",
+      "data.ferc.gov",
+      "elibrary.ferc.gov"
+    ],
+    "description": "Official FERC hydropower licence, relicence, exemption and preliminary permit decisions. Project-level status tracking and structured data access need validation."
+  },
+  {
+    "id": "us_nrc_new_reactor_licensing",
+    "name": "US NRC — New reactor and nuclear facility licences",
+    "country": "United States",
+    "country_code": "US",
+    "agency": "Nuclear Regulatory Commission",
+    "acronym": "NRC",
+    "official_home_url": "https://www.nrc.gov/",
+    "approval_info_url": "https://www.nrc.gov/facilities-safety/new-reactors/how-we-regulate",
+    "source_url": "https://www.nrc.gov/facilities-safety/new-reactors/how-we-regulate",
+    "adapter": "manual_review",
+    "enabled": false,
+    "allowed_domains": [
+      "nrc.gov",
+      "www.nrc.gov"
+    ],
+    "description": "Official licensing actions for commercial reactors, nuclear fuel facilities and related projects. Docket-level document and licensing milestone tracking must be validated before automation."
   }
 ]
