@@ -6,6 +6,7 @@
   const state = {
     forecasts: [],
     checks: [],
+    optionChecks: [],
     prices: new Map(),
     optionPrices: new Map(),
     paper: readPaper(),
@@ -59,14 +60,16 @@
     $('forecastLoading').classList.remove('hidden');
     $('forecastNotice').classList.add('hidden');
     try {
-      const [forecasts,checks,prices,options] = await Promise.all([
+      const [forecasts,checks,optionChecks,prices,options] = await Promise.all([
         getRows('/rest/v1/catalyst_forecasts?select=*&order=forecast_as_of.desc&limit=1000'),
         getRows('/rest/v1/forecast_price_checks?select=*&limit=5000'),
+        getRows('/rest/v1/forecast_option_checks?select=*&limit=5000'),
         getRows('/rest/v1/market_price_snapshots?select=symbol,price,quote_timestamp,feed,provider,currency&order=quote_timestamp.desc&limit=5000'),
         getRows('/rest/v1/option_price_snapshots?select=underlying_symbol,contract_symbol,midpoint,bid,ask,implied_volatility_pct,delta,gamma,theta,vega,expiration,strike,option_type,feed,quote_timestamp&order=quote_timestamp.desc&limit=5000')
       ]);
       state.forecasts = forecasts;
       state.checks = checks;
+      state.optionChecks = optionChecks;
       state.prices = new Map();
       for(const p of prices) if(!state.prices.has(p.symbol)) state.prices.set(p.symbol,p);
       state.optionPrices = new Map();
@@ -149,15 +152,19 @@
       const mid = liveMid ?? num(c.midpoint);
       const iv = current ? num(current.implied_volatility_pct) : num(c.implied_volatility_pct);
       const feed = current?.feed || c.feed || f.options_feed || 'unknown';
+      const contractChecks = state.optionChecks.filter(x => x.forecast_id === f.id && x.contract_symbol === c.contract_symbol);
+      const checkText = contractChecks.map(x => x.horizon_code + ': ' + (x.check_status === 'complete' && x.actual_return_pct !== null ? (x.actual_return_pct >= 0 ? '+' : '') + Number(x.actual_return_pct).toFixed(1) + '%' : x.check_status === 'pending' ? 'pending' : pretty(x.check_status))).join(' · ');
       return '<div class="option-chip"><strong>' + safe(c.option_type.toUpperCase()) + ' · ' + safe(c.contract_symbol) + '</strong>'
         + '<span>Strike ' + money(c.strike) + ' · Expiry ' + safe(c.expiration) + '</span>'
         + '<span>Bid / ask: ' + money(current?.bid ?? c.bid) + ' / ' + money(current?.ask ?? c.ask) + '</span>'
         + '<span>Mid: ' + money(mid) + ' · IV: ' + pct(iv) + ' · Delta: ' + pct(c.delta === null ? null : Number(c.delta)*100) + '</span>'
-        + '<span>OI ' + safe(c.open_interest ?? '—') + ' · Vol ' + safe(c.volume ?? '—') + ' · ' + safe(feed) + '</span></div>';
+        + '<span>OI ' + safe(c.open_interest ?? '—') + ' · Vol ' + safe(c.volume ?? '—') + ' · ' + safe(feed) + '</span>'
+        + (checkText ? '<span>Premium checkpoints: ' + safe(checkText) + '</span>' : '')
+        + '<button class="track-button option-track-button" data-track-option="' + safe(f.id) + '" data-contract="' + safe(c.contract_symbol) + '" data-option-type="' + safe(c.option_type) + '" data-expiration="' + safe(c.expiration) + '" data-midpoint="' + safe(mid ?? '') + '">Track one whole contract</button></div>';
     }).join('');
     return '<div class="options-context"><div class="options-context-title">OPTIONS MARKET · NEAR-ATM CONTRACTS</div><div class="option-chips">' + cards + '</div>'
       + (f.options_expected_move_pct !== null ? '<p class="probability-method">Approximate one-standard-deviation move to ' + safe(f.options_expiration || 'selected expiry') + ': ±' + pct(f.options_expected_move_pct) + '. This is not a price target.</p>' : '')
-      + '<p class="probability-method">Indicative feeds can be delayed or modified. Use the displayed bid/ask and feed label; do not treat a modelled contract value as an executable quote.</p></div>';
+      + '<p class="probability-method">One listed options contract typically represents 100 shares. Paper tracking uses whole contracts and the actual option premium; the saved quote is not a broker order.</p></div>';
   }
   function eventHtml(f) {
     if(f.catalyst_probability_pct === null || f.catalyst_probability_pct === undefined || !f.catalyst_question) {
@@ -220,6 +227,33 @@
       + '</div><div class="forecast-meta">Official catalyst: <a class="forecast-source-link" href="' + safe(f.canonical_url || '#') + '" target="_blank" rel="noopener">Open original publication ↗</a></div>'
       + '</article>';
   }
+  function trackOption(details) {
+    const f = state.forecasts.find(x => x.id === details.forecastId);
+    if(!f || !details.contract || !Number.isFinite(details.midpoint) || details.midpoint <= 0) return;
+    const contractCost = details.midpoint * 100;
+    const contracts = Math.floor(details.budget / contractCost);
+    if(contracts < 1) return;
+    if(state.paper.some(p => p.kind === 'option' && p.contract_symbol === details.contract)) return;
+    const amountPaid = contracts * contractCost;
+    state.paper.push({
+      forecast_id: details.forecastId,
+      company: f.company,
+      ticker: f.ticker,
+      kind: 'option',
+      contract_symbol: details.contract,
+      option_type: details.optionType,
+      expiration: details.expiration,
+      contracts,
+      amount: amountPaid,
+      amount_paid: amountPaid,
+      entry_price: details.midpoint,
+      entry_at: f.forecast_as_of,
+      added_at: new Date().toISOString()
+    });
+    savePaper();
+    renderPaperPortfolio();
+    render();
+  }
   function renderPaperPortfolio() {
     const host = $('paperPortfolio');
     host.innerHTML = state.paper.map((p,index) => {
@@ -268,6 +302,18 @@
     }
     const button = card.querySelector('[data-track-shares]');
     if(button) button.dataset.amount = String(amount);
+    for(const optionButton of card.querySelectorAll('[data-track-option]')) {
+      const midpoint = Number(optionButton.dataset.midpoint || 0);
+      const required = midpoint * 100;
+      const contracts = required > 0 ? Math.floor(amount / required) : 0;
+      const alreadyTracked = state.paper.some(p => p.kind === 'option' && p.contract_symbol === optionButton.dataset.contract);
+      optionButton.disabled = contracts < 1 || alreadyTracked;
+      optionButton.textContent = alreadyTracked
+        ? 'Contract already tracked'
+        : contracts < 1
+          ? 'One contract costs ' + money(required,0) + ' — above budget'
+          : 'Track ' + contracts + ' contract' + (contracts === 1 ? '' : 's') + ' · ' + money(contracts*required,0);
+    }
   }
   function trackShares(forecastId, amount) {
     const f = state.forecasts.find(x => x.id === forecastId);
@@ -301,9 +347,24 @@
       if(slider) updatePaperScenario(slider.closest('[data-forecast-card]'));
     });
     $('forecastList').addEventListener('click',e => {
-      const button = e.target.closest('[data-track-shares]');
-      if(!button || button.disabled) return;
-      trackShares(button.dataset.trackShares,Number(button.dataset.amount || 50));
+      const sharesButton = e.target.closest('[data-track-shares]');
+      if(sharesButton && !sharesButton.disabled) {
+        trackShares(sharesButton.dataset.trackShares,Number(sharesButton.dataset.amount || 50));
+        return;
+      }
+      const optionButton = e.target.closest('[data-track-option]');
+      if(optionButton && !optionButton.disabled) {
+        const card = optionButton.closest('[data-forecast-card]');
+        const amount = Number(card?.querySelector('[data-paper-slider]')?.value || 50);
+        trackOption({
+          forecastId: optionButton.dataset.trackOption,
+          contract: optionButton.dataset.contract,
+          optionType: optionButton.dataset.optionType,
+          expiration: optionButton.dataset.expiration,
+          midpoint: Number(optionButton.dataset.midpoint),
+          budget: amount
+        });
+      }
     });
     $('paperPortfolio').addEventListener('click',e => {
       const button = e.target.closest('[data-remove-paper]');
