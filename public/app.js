@@ -71,7 +71,7 @@
     }
     try {
       const url=config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/intelligence_items?select=id,title,canonical_url,summary,published_at,country,country_code,agency,acronym,sector,event_type,decision_status,sentiment,impact_score,why_it_matters,assets_affected,companies,tickers&order=published_at.desc.nullslast&limit=300';
-      const res=await fetch(url,{headers:{apikey:config.supabaseAnonKey,Authorization:'Bearer '+config.supabaseAnonKey},cache:'no-store'});
+      const res=await fetch(url,{headers:{apikey:config.supabaseAnonKey},cache:'no-store'});
       if(!res.ok) throw new Error('Supabase returned HTTP '+res.status);
       state.items=await res.json(); fillFilters();
       $('lastUpdated').textContent='Updated '+new Date().toLocaleTimeString();
