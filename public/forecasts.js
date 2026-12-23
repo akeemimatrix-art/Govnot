@@ -7,6 +7,7 @@
     forecasts: [],
     checks: [],
     optionChecks: [],
+    polyMarkets: [],
     prices: new Map(),
     optionPrices: new Map(),
     paper: readPaper(),
@@ -60,16 +61,24 @@
     $('forecastLoading').classList.remove('hidden');
     $('forecastNotice').classList.add('hidden');
     try {
-      const [forecasts,checks,optionChecks,prices,options] = await Promise.all([
+      const [forecasts,checks,optionChecks,polyMarkets,prices,options] = await Promise.all([
         getRows('/rest/v1/catalyst_forecasts?select=*&order=forecast_as_of.desc&limit=1000'),
         getRows('/rest/v1/forecast_price_checks?select=*&limit=5000'),
         getRows('/rest/v1/forecast_option_checks?select=*&limit=5000'),
+        getRows('/rest/v1/prediction_market_observations?select=external_market_id,question,market_url,yes_probability_pct,liquidity_usd,volume_usd,matched_tickers,observed_at,end_date,matched_item_ids&order=observed_at.desc&limit=5000'),
         getRows('/rest/v1/market_price_snapshots?select=symbol,price,quote_timestamp,feed,provider,currency&order=quote_timestamp.desc&limit=5000'),
         getRows('/rest/v1/option_price_snapshots?select=underlying_symbol,contract_symbol,midpoint,bid,ask,implied_volatility_pct,delta,gamma,theta,vega,expiration,strike,option_type,feed,quote_timestamp&order=quote_timestamp.desc&limit=5000')
       ]);
       state.forecasts = forecasts;
       state.checks = checks;
       state.optionChecks = optionChecks;
+      const seenMarkets = new Set();
+      state.polyMarkets = [];
+      for(const market of polyMarkets) {
+        if(seenMarkets.has(market.external_market_id)) continue;
+        seenMarkets.add(market.external_market_id);
+        state.polyMarkets.push(market);
+      }
       state.prices = new Map();
       for(const p of prices) if(!state.prices.has(p.symbol)) state.prices.set(p.symbol,p);
       state.optionPrices = new Map();
@@ -178,6 +187,30 @@
     const s = String(value || '');
     return s.length > 260 ? s.slice(0,257) + '…' : s;
   }
+  function companyMarketContext(f) {
+    const markets = state.polyMarkets.filter(m => {
+      const tickerMatch = arr(m.matched_tickers).includes(f.ticker);
+      const notExpired = !m.end_date || new Date(m.end_date).getTime() > Date.now();
+      return tickerMatch && notExpired && m.external_market_id !== f.polymarket_market_id;
+    }).sort((a,b) => Number(b.liquidity_usd || 0) - Number(a.liquidity_usd || 0)
+      || Number(b.volume_usd || 0) - Number(a.volume_usd || 0)).slice(0,3);
+    if(!markets.length) return '';
+    const cards = markets.map(m => {
+      const liquidity = num(m.liquidity_usd);
+      const volume = num(m.volume_usd);
+      const thin = liquidity !== null && liquidity < 100;
+      return '<div class="poly-context-row"><div class="poly-context-top"><strong>' + safe(m.question) + '</strong>'
+        + '<span class="poly-context-prob">' + pct(m.yes_probability_pct) + '</span></div>'
+        + '<div class="forecast-meta">Market probability · Liquidity ' + money(liquidity,0) + ' · Volume ' + money(volume,0)
+        + (thin ? ' · Thin market' : '') + ' · Observed ' + safe(relative(m.observed_at)) + '</div>'
+        + (m.market_url ? '<a class="consensus-link" href="' + safe(m.market_url) + '" target="_blank" rel="noopener">Open Polymarket question ↗</a>' : '')
+        + '</div>';
+    }).join('');
+    return '<div class="poly-context"><div class="options-context-title">OTHER POLYMARKET QUESTIONS ABOUT ' + safe(f.ticker) + '</div>'
+      + cards
+      + '<p class="probability-method">These are separate event contracts that mention the company. Their percentages do not represent this regulatory catalyst or the probability that the stock rises.</p></div>';
+  }
+
   function consensusHtml(f) {
     if(f.polymarket_probability_pct === null || f.polymarket_probability_pct === undefined) {
       return '<div class="consensus-row"><span class="forecast-meta">Prediction-market comparison</span><span class="consensus-chip">No sufficiently similar, active Polymarket event matched</span></div>';
@@ -215,7 +248,7 @@
       + '<div class="forecast-meta">' + safe(f.relationship || 'Listed company') + ' · ' + safe(f.sector || 'Sector unclassified') + ' · ' + safe(when(f.forecast_as_of)) + '</div>'
       + '<p class="forecast-meta">' + safe(f.intelligence_item_title || 'Regulatory/company activity catalyst') + '</p></div>'
       + '<span class="forecast-state ' + safe(status) + '">' + safe(stateLabel) + (f.impact_score ? ' · Impact ' + safe(f.impact_score) + '/10' : '') + '</span></div>'
-      + event + consensus
+      + event + consensus + companyMarketContext(f)
       + '<div class="quote-row"><span class="quote-price">' + money(displayPrice) + '</span><span>Reference price</span><span class="quote-source">' + safe(dataFeed || 'No price feed') + '</span><span class="forecast-meta">' + safe(quoteTime ? when(quoteTime) : 'No quote timestamp') + '</span>'
       + (currentPrice !== null && baseline !== null ? '<span class="quote-source">Since forecast ' + (currentPrice>=baseline?'+':'') + pct((currentPrice/baseline-1)*100) + '</span>' : '') + '</div>'
       + forecastTable(f)
