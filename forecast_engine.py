@@ -380,9 +380,12 @@ def latest_polymarket_match(
     for market in market_rows:
         if ticker not in (market.get("matched_tickers") or []):
             continue
+        end_date = parse_dt(market.get("end_date"))
+        if end_date and end_date <= now_utc():
+            continue
         score = jaccard_similarity(catalyst_question, str(market.get("question") or ""))
         # Company mention alone is not enough to compare probabilities. The actual event must match.
-        if score >= 0.38 and score > best_score:
+        if score >= 0.30 and score > best_score:
             best, best_score = market, score
     if not best:
         return None
@@ -813,6 +816,11 @@ def ensure_forecast(
                 "polymarket_probability_pct": poly_probability,
                 "polymarket_liquidity_usd": poly_market.get("liquidity_usd"),
                 "polymarket_volume_usd": poly_market.get("volume_usd"),
+                "polymarket_market_url": poly_market.get("market_url"),
+                "polymarket_match_confidence_pct": round(poly_market.get("event_match_score", 0) * 100, 2),
+                "polymarket_spread_pct": poly_market.get("spread_pct"),
+                "polymarket_end_date": poly_market.get("end_date"),
+                "polymarket_resolution_source": poly_market.get("resolution_source"),
                 "market_probability_gap_pct": market_gap,
                 "updated_at": now_utc().isoformat(),
             }).eq("id", current["id"]).execute()
