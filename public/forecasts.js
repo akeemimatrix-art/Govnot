@@ -210,7 +210,11 @@
     const trackDisabled = !baseline || status === 'awaiting_price_data';
     const checks = priceChecks(f);
     return '<article class="forecast-card" data-forecast-card="' + safe(f.id) + '">'
-      + '<div class="forecast-card-head"><div class="forecast-company"><strong>' + safe(f.company) + '</strong><div class="forecast-symbol">
+      + '<div class="forecast-card-head"><div class="forecast-company"><strong>' + safe(f.company) + '</strong>'
+      + '<div class="forecast-symbol">$' + safe(f.ticker) + (f.exchange ? ' · ' + safe(f.exchange) : '') + '</div>'
+      + '<div class="forecast-meta">' + safe(f.relationship || 'Listed company') + ' · ' + safe(f.sector || 'Sector unclassified') + ' · ' + safe(when(f.forecast_as_of)) + '</div>'
+      + '<p class="forecast-meta">' + safe(f.intelligence_item_title || 'Regulatory/company activity catalyst') + '</p></div>'
+      + '<span class="forecast-state ' + safe(status) + '">' + safe(stateLabel) + (f.impact_score ? ' · Impact ' + safe(f.impact_score) + '/10' : '') + '</span></div>'
       + event + consensus
       + '<div class="quote-row"><span class="quote-price">' + money(displayPrice) + '</span><span>Reference price</span><span class="quote-source">' + safe(dataFeed || 'No price feed') + '</span><span class="forecast-meta">' + safe(quoteTime ? when(quoteTime) : 'No quote timestamp') + '</span>'
       + (currentPrice !== null && baseline !== null ? '<span class="quote-source">Since forecast ' + (currentPrice>=baseline?'+':'') + pct((currentPrice/baseline-1)*100) + '</span>' : '') + '</div>'
@@ -229,6 +233,7 @@
       + '</div><div class="forecast-meta">Official catalyst: <a class="forecast-source-link" href="' + safe(f.canonical_url || '#') + '" target="_blank" rel="noopener">Open original publication ↗</a></div>'
       + '</article>';
   }
+
   function trackOption(details) {
     const f = state.forecasts.find(x => x.id === details.forecastId);
     if(!f || !details.contract || !Number.isFinite(details.midpoint) || details.midpoint <= 0) return;
