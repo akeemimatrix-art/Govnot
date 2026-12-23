@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from collector import AI_SCHEMA, clean_stock_implications, get_max_new_items_per_source, is_new_alert_candidate, is_transient_ai_error
+from company_activity_collector import parse_ticker_master, recent_filings, sec_filing_url
 from forecast_engine import (
     historical_forward_probabilities,
     jaccard_similarity,
@@ -187,6 +188,38 @@ class CollectorUtilityTests(unittest.TestCase):
         self.assertEqual(expiry.isoformat(), "2027-01-15")
         self.assertEqual(option_type, "call")
         self.assertEqual(strike, 200.0)
+
+
+    def test_sec_ticker_master_normalises_cik_and_exchange(self):
+        mapping = parse_ticker_master({
+            "0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc.", "exchange": "Nasdaq"},
+            "1": {"cik_str": 789019, "ticker": "MSFT", "title": "Microsoft Corporation", "exchange": "Nasdaq"},
+        })
+        self.assertEqual(mapping["AAPL"]["cik"], "0000320193")
+        self.assertEqual(mapping["AAPL"]["exchange"], "Nasdaq")
+        self.assertEqual(mapping["MSFT"]["company"], "Microsoft Corporation")
+
+    def test_sec_recent_filings_filters_forms_and_age(self):
+        today = datetime.now(timezone.utc).date().isoformat()
+        old = (datetime.now(timezone.utc).date() - timedelta(days=60)).isoformat()
+        submissions = {"filings": {"recent": {
+            "form": ["8-K", "10-Q", "S-1"],
+            "accessionNumber": ["0001-26-000001", "0001-26-000002", "0001-26-000003"],
+            "filingDate": [today, old, today],
+            "reportDate": [today, old, today],
+            "primaryDocument": ["a.htm", "b.htm", "c.htm"],
+            "primaryDocDescription": ["Current report", "Quarterly report", "Registration"],
+        }}}
+        filings = recent_filings(submissions, 7)
+        self.assertEqual([x["form"] for x in filings], ["8-K", "S-1"])
+        self.assertEqual(filings[0]["primary_document"], "a.htm")
+
+    def test_sec_archives_url_is_built_from_cik_and_accession(self):
+        url = sec_filing_url("0000320193", {
+            "accession":"0000320193-26-000123",
+            "primary_document":"aapl-20261223.htm"
+        })
+        self.assertEqual(url, "https://www.sec.gov/Archives/edgar/data/320193/000032019326000123/aapl-20261223.htm")
 
     def test_stock_implications_require_confident_public_ticker_mapping(self):
         rows = clean_stock_implications([
