@@ -60,6 +60,7 @@ def build_session(user_agent: str) -> requests.Session:
 
 def request_json(session: requests.Session, url: str) -> dict[str, Any]:
     response = session.get(url, timeout=(10, 30))
+    time.sleep(0.15)  # stay comfortably below SEC's published request-rate ceiling
     response.raise_for_status()
     data = response.json()
     if not isinstance(data, dict):
