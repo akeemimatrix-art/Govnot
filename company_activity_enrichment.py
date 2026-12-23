@@ -346,9 +346,12 @@ def collect_clinical_trials(session: requests.Session, company: dict[str, str], 
 
 def collect_usaspending(session: requests.Session, company: dict[str, str], cutoff: datetime) -> list[Article]:
     payload = post_json(session, USASPENDING_API, {
+        "subawards": False,
+        "spending_level": "awards",
         "filters": {
             "recipient_search_text": [company["company"]],
-            "award_type_codes": ["A", "B", "C", "D"],
+            # Start with one contract subtype to satisfy USAspending's award-group validation.
+            "award_type_codes": ["D"],
             "time_period": [{
                 "start_date": cutoff.date().isoformat(),
                 "end_date": now_utc().date().isoformat(),
@@ -368,6 +371,8 @@ def collect_usaspending(session: requests.Session, company: dict[str, str], cuto
         ],
         "limit": 10,
         "page": 1,
+        "sort": "Award Amount",
+        "order": "desc",
     })
     articles: list[Article] = []
     for award in payload.get("results") or []:
