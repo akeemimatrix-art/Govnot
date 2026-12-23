@@ -539,6 +539,41 @@ def matched_market_for_forecast(
     return best
 
 
+def fetch_option_contract_quotes(
+    session: requests.Session,
+    headers: dict[str, str],
+    contract_symbols: list[str],
+    feed: str,
+) -> dict[str, dict[str, Any]]:
+    output: dict[str, dict[str, Any]] = {}
+    for offset in range(0, len(contract_symbols), 100):
+        chunk = contract_symbols[offset:offset + 100]
+        try:
+            payload = get_alpaca_json(
+                session,
+                f"{ALPACA_DATA_URL}/v1beta1/options/snapshots",
+                headers,
+                {"symbols": ",".join(chunk), "feed": feed, "limit": 1000},
+            )
+            snapshots = payload.get("snapshots") or {}
+            if not isinstance(snapshots, dict):
+                continue
+            for symbol, snapshot in snapshots.items():
+                quote = snapshot.get("latestQuote") or {}
+                bid, ask = as_float(quote.get("bp")), as_float(quote.get("ap"))
+                if bid is None or ask is None or ask < bid or ask <= 0:
+                    continue
+                output[symbol] = {
+                    "bid": bid,
+                    "ask": ask,
+                    "midpoint": (bid + ask) / 2,
+                    "quote_timestamp": parse_dt(quote.get("t")),
+                }
+        except requests.RequestException as exc:
+            LOG.warning("Could not refresh option quotes for %s: %s", ",".join(chunk), exc)
+    return output
+
+
 def save_stock_snapshots(
     db: Client,
     session: requests.Session,
@@ -764,6 +799,28 @@ def ensure_forecast(
                     "baseline_price": quote["price"],
                     "check_status": "pending",
                 }, on_conflict="forecast_id,horizon_code").execute()
+        if price_data:
+            for contract in (price_data.get("options_context") or {}).get("contracts", []):
+                expiry = date.fromisoformat(contract["expiration"])
+                baseline_mid = as_float(contract.get("midpoint"))
+                if not baseline_mid or baseline_mid <= 0:
+                    continue
+                for horizon, days in (("1d", 1), ("7d", 7), ("30d", 30), ("90d", 90)):
+                    scheduled = now_utc() + timedelta(days=days)
+                    if expiry <= scheduled.date():
+                        continue
+                    db.table("forecast_option_checks").upsert({
+                        "forecast_id": saved["id"],
+                        "contract_symbol": contract["contract_symbol"],
+                        "option_type": contract["option_type"],
+                        "expiration": contract["expiration"],
+                        "horizon_code": horizon,
+                        "scheduled_for": scheduled.isoformat(),
+                        "baseline_bid": contract.get("bid"),
+                        "baseline_ask": contract.get("ask"),
+                        "baseline_midpoint": baseline_mid,
+                        "check_status": "pending",
+                    }, on_conflict="forecast_id,contract_symbol,horizon_code").execute()
         return True, saved
     except Exception as exc:
         LOG.warning("Could not save forecast %s / %s: %s", item.get("id"), ticker, exc)
@@ -827,6 +884,50 @@ def evaluate_due_checks(db: Client, latest_prices: dict[str, dict[str, Any]]) ->
     return completed
 
 
+def evaluate_due_option_checks(
+    db: Client,
+    session: requests.Session,
+    headers: dict[str, str] | None,
+    feed: str,
+) -> int:
+    if not headers:
+        return 0
+    pending = (
+        db.table("forecast_option_checks")
+        .select("id,contract_symbol,baseline_midpoint,scheduled_for")
+        .eq("check_status", "pending")
+        .lte("scheduled_for", now_utc().isoformat())
+        .limit(500)
+        .execute()
+    ).data or []
+    if not pending:
+        return 0
+    symbols = sorted({str(row["contract_symbol"]) for row in pending})
+    latest = fetch_option_contract_quotes(session, headers, symbols, feed)
+    completed = 0
+    for row in pending:
+        quote = latest.get(row["contract_symbol"])
+        if not quote or not quote.get("quote_timestamp"):
+            continue
+        scheduled = parse_dt(row.get("scheduled_for")) or now_utc()
+        if quote["quote_timestamp"] < scheduled:
+            continue
+        baseline = as_float(row.get("baseline_midpoint"))
+        current = as_float(quote.get("midpoint"))
+        if not baseline or not current or baseline <= 0:
+            continue
+        db.table("forecast_option_checks").update({
+            "observed_bid": quote["bid"],
+            "observed_ask": quote["ask"],
+            "observed_midpoint": current,
+            "observed_at": quote["quote_timestamp"].isoformat(),
+            "actual_return_pct": round((current / baseline - 1) * 100, 6),
+            "check_status": "complete",
+        }).eq("id", row["id"]).execute()
+        completed += 1
+    return completed
+
+
 def run() -> dict[str, Any]:
     db = make_db()
     session = make_session()
@@ -875,6 +976,11 @@ def run() -> dict[str, Any]:
     checks_completed = 0
     if latest_prices:
         checks_completed = evaluate_due_checks(db, latest_prices)
+    option_checks_completed = 0
+    option_headers = get_alpaca_headers()
+    option_feed = os.getenv("ALPACA_OPTIONS_FEED", "indicative").strip().lower()
+    if option_headers and os.getenv("MARKET_DATA_PUBLIC_DISPLAY_LICENSED", "false").lower() == "true":
+        option_checks_completed = evaluate_due_option_checks(db, session, option_headers, option_feed)
 
     # Counts are returned for GitHub Actions logs and monitoring.
     return {
@@ -884,6 +990,7 @@ def run() -> dict[str, Any]:
         "market_price_symbols": len(price_data),
         "forecasts_created": forecasts_created,
         "price_checks_completed": checks_completed,
+        "option_checks_completed": option_checks_completed,
         "public_price_feed_enabled": os.getenv("MARKET_DATA_PUBLIC_DISPLAY_LICENSED", "false").lower() == "true",
     }
 
