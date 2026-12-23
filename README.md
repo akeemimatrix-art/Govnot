@@ -153,3 +153,12 @@ The static output is written to `dist/`.
 ## Current limitations
 
 This is a deployable first release, not a claim that all 22 regulators already have live adapters. Before enabling additional agencies, verify the endpoint, publication-date semantics, pagination, language coverage, update frequency, anti-bot rules, and reuse terms. Some approvals are published after the legal decision date; the database keeps the publication date and source text distinct wherever available.
+
+
+## Expanded approval and public-market coverage
+
+GovSignal is being expanded beyond medicines and medical devices to monitor market-entry and public-company milestones in biotech and pharma, regulated software and AI, public offerings and IPOs, finance and fintech, telecom hardware, aerospace, energy and nuclear, chemicals and agriculture, and automotive/mobility. The AI classifier distinguishes filing/application milestones from final decisions (for example, an IPO registration statement filing is not the same as effectiveness).
+
+The source registry includes additional official US sources for SEC public-offering filings, FCC equipment authorisations, FAA aircraft certification, EPA pesticide and TSCA chemical reviews, FERC energy licences and NRC nuclear licensing. These new records are **manual-review only** until a reliable incremental feed or API is validated. Do not represent them as automated live sources yet. The existing enabled automated feeds remain the sources that are actually polled.
+
+Ordinary general-purpose software is not assumed to need a universal pre-market product approval. Software is tracked as a regulated catalyst where the source supports a regulated intended use or product category (for example, certain medical-device software functions), or as part of a company’s public-offering process.
