@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from collector import AI_SCHEMA, clean_stock_implications, get_max_new_items_per_source, is_new_alert_candidate, is_transient_ai_error
+from collector import AI_SCHEMA, catalyst_deadline_exceeds_horizon, clean_stock_implications, get_max_new_items_per_source, is_new_alert_candidate, is_transient_ai_error
 from company_activity_collector import parse_ticker_master, recent_filings, sec_filing_url
 from company_activity_enrichment import get_study_record, sponsor_match
 from forecast_engine import (
@@ -132,6 +132,24 @@ class CollectorUtilityTests(unittest.TestCase):
         stock_fields = set(AI_SCHEMA["properties"]["stock_implications"]["items"]["required"])
         self.assertTrue({"company", "ticker", "exchange", "relationship", "direction", "mechanism", "evidence_basis"}.issubset(stock_fields))
 
+
+
+    def test_catalyst_deadline_must_fit_declared_probability_horizon(self):
+        self.assertTrue(catalyst_deadline_exceeds_horizon(
+            "Will the trial collect primary outcome data by May 2031?",
+            365,
+            date(2026, 12, 23),
+        ))
+        self.assertFalse(catalyst_deadline_exceeds_horizon(
+            "Will the trial collect primary outcome data by May 2031?",
+            1700,
+            date(2026, 12, 23),
+        ))
+        self.assertFalse(catalyst_deadline_exceeds_horizon(
+            "Will the contract be awarded by 2027-03-15?",
+            365,
+            date(2026, 12, 23),
+        ))
 
     def test_catalyst_probability_fields_are_explicitly_separate(self):
         required = set(AI_SCHEMA["required"])
