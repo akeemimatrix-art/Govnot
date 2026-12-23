@@ -430,3 +430,10 @@ set catalyst_event_status = coalesce(i.catalyst_forecast_status,'pending'),
     catalyst_probability_drivers = coalesce(i.catalyst_probability_drivers,f.catalyst_probability_drivers)
 from public.intelligence_items i
 where f.intelligence_item_id=i.id;
+
+
+-- Downside Brier scores for forecast evaluation.
+alter table public.forecast_price_checks
+ add column if not exists brier_down_1pct numeric(12,8),
+ add column if not exists brier_down_2pct numeric(12,8),
+ add column if not exists brier_down_4pct numeric(12,8);
