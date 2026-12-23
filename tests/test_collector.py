@@ -142,7 +142,7 @@ class CollectorUtilityTests(unittest.TestCase):
                 "ticker": "PRVT",
                 "exchange": "NASDAQ",
                 "listing_status": "private",
-                "relationship": "direct_issuer",
+                "relationship": "parent_company",
                 "direction": "mixed",
                 "mechanism": "Private company may need funding.",
                 "evidence_basis": "named_in_publication",
