@@ -1,0 +1,103 @@
+name: GovSignal Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/**'
+      - 'scripts/build-web.mjs'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: govsignal-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build installable Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install JavaScript dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build dashboard assets
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://iciktmaynvdronequhzy.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: npm run build
+
+      - name: Add production Supabase client configuration
+        env:
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          GOVSIGNAL_WEB_URL: https://govsignal-0v8y.onrender.com
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "No NEXT_PUBLIC_SUPABASE_ANON_KEY secret found; copying the public client config from the live GovSignal site."
+            curl --fail --silent --show-error --location \
+              --connect-timeout 20 --max-time 120 \
+              --retry 5 --retry-all-errors --retry-delay 5 \
+              "$GOVSIGNAL_WEB_URL/config.js" --output dist/config.js
+          fi
+          node <<'NODE'
+          const fs = require('node:fs');
+          const source = fs.readFileSync('dist/config.js', 'utf8');
+          const match = source.match(/window\\.GOVSIGNAL_CONFIG\\s*=\\s*(\\{[\\s\\S]*?\\})\\s*;/);
+          if (!match) throw new Error('Supabase client configuration is missing or invalid.');
+          const config = JSON.parse(match[1]);
+          if (!config.supabaseUrl || !config.supabaseAnonKey) {
+            throw new Error('The APK build has no Supabase URL or anon key. Configure the live Render site or add NEXT_PUBLIC_SUPABASE_ANON_KEY as a GitHub Actions secret.');
+          }
+          console.log('Public Supabase client configuration verified.');
+          NODE
+
+      - name: Create Android project
+        run: npx cap add android
+
+      - name: Copy web assets into Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/GovSignal-Android-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: govsignal-android-apk
+          path: artifacts/GovSignal-Android-debug.apk
+          if-no-files-found: error
+          retention-days: 30
