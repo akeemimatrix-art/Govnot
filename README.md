@@ -163,3 +163,12 @@ GovSignal is being expanded beyond medicines and medical devices to monitor mark
 The source registry includes additional official US sources for SEC public-offering filings, FCC equipment authorisations, FAA aircraft certification, EPA pesticide and TSCA chemical reviews, FERC energy licences and NRC nuclear licensing. These new records are **manual-review only** until a reliable incremental feed or API is validated. Do not represent them as automated live sources yet. The existing enabled automated feeds remain the sources that are actually polled.
 
 Ordinary general-purpose software is not assumed to need a universal pre-market product approval. Software is tracked as a regulated catalyst where the source supports a regulated intended use or product category (for example, certain medical-device software functions), or as part of a company’s public-offering process.
+
+
+## Stock and market-impact analysis
+
+Each analysed publication is enriched with a structured stock_implications list. Where the source supports a company match, it records the issuer or indirect relationship, ticker, exchange, potential fundamental direction, causal mechanism, evidence basis and confidence. Tickers are cleared when the company is private, the match is unconfirmed, or the item only describes sector-level exposure.
+
+Cards and ntfy/Telegram alerts show stocks in focus, how the event could affect business expectations, and evidence-linked market-move drivers. A positive/negative label describes potential fundamental exposure, not a forecast of the share-price reaction or a buy/sell instruction.
+
+The database includes market_analysis_status so existing complete intelligence items can be re-analysed for stock implications. The collector will revisit complete records whose market analysis is still pending when they remain present in the enabled source feeds. Historical items no longer returned by those feeds may need a separate backfill process.
