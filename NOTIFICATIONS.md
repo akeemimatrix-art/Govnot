@@ -31,7 +31,7 @@ Do not put this topic in a source file or public repository setting.
 
 ## 4. What you will receive
 
-When the collector finds a publication that AI analysis marks as investment-relevant with an impact score of at least 8/10, it sends an ntfy push notification. The message includes the headline, regulator, event classification, explanation, and official publication link.
+When the collector finds a publication that AI analysis marks as investment-relevant with an impact score of at least 7/10, it sends an ntfy push notification. The message includes the headline, regulator, event classification, explanation, and official publication link.
 
 Telegram remains an optional alternative. You can leave `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` empty.
 
