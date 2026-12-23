@@ -9,7 +9,7 @@ GovSignal monitors official government announcements and regulatory decisions, e
 ## What is included
 
 - Official-source registry for the 22 medicine/device regulators in the supplied list.
-- Working collectors for official FDA, EMA, MHRA, Australian TGA, and Health Canada feeds, including approval/decision notices and safety actions.
+- Confirmed working collectors for official FDA, EMA, MHRA and Health Canada feeds, including approval/decision notices and safety actions. Australian TGA feed attempts returned HTTP 403/read timeouts and have been moved to manual review.
 - A conservative source policy: agencies without a confirmed machine-readable feed/API are registered but disabled until their endpoint and terms are checked. We do not pretend every regulator has a public RSS/API.
 - Gemini structured-output analysis for country, regulator, sector, event type, approval/denial/safety action, impact score, sentiment, affected assets, companies/tickers, and a concise explanation. The `gemini-3.5-flash-lite` model is used as the fallback for transient primary-model outages, suitable for classification and extraction, and source records are stored as pending for later analysis instead of being dropped.
 - Supabase Postgres schema with public read-only dashboard access and service-role-only writes.
@@ -98,8 +98,9 @@ Changes to `config/sources.json` on `main` also trigger an immediate collector r
 - FDA openFDA Drugs@FDA submissions, 510(k) clearances, and PMA decisions.
 - EMA RSS news and new human medicines.
 - MHRA GOV.UK Atom feed.
-- Australia TGA RSS regulatory decision notices and market actions.
+- SEC EDGAR form-filtered feeds for S-1, F-1, S-1/A and EFFECT filing milestones (configured; automated reachability/heartbeat validation is still pending).
 - Health Canada Drug Products RSS and health-product recalls/safety alerts.
+- Australian TGA RSS endpoints were tested but returned access failures; those entries are disabled for automated collection pending a stable alternative.
 
 The other 17 agencies remain listed with official websites and approval/database pages where identified, but are disabled until a robust feed/API adapter is verified. Some regulators publish PDF lists or searchable web applications rather than RSS/API feeds. Those should be integrated with agency-specific parsers and tested against the agency's publication terms; a generic RSS URL must not be guessed.
 
