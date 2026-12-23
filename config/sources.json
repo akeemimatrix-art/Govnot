@@ -9,14 +9,14 @@
     "official_home_url": "https://www.sec.gov/",
     "approval_info_url": "https://www.sec.gov/resources-small-businesses/going-public",
     "source_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=S-1&company=&dateb=&owner=include&count=40&output=atom",
-    "adapter": "rss",
-    "enabled": true,
+    "adapter": "manual_review",
+    "enabled": false,
     "allowed_domains": [
       "sec.gov",
       "www.sec.gov",
       "data.sec.gov"
     ],
-    "description": "Form-filtered EDGAR Atom feed for domestic public-offering registration statements. A filing is an offering-stage milestone, not SEC approval; effectiveness is a separate event."
+    "description": "Form-filtered EDGAR Atom feed for domestic public-offering registration statements. A filing is an offering-stage milestone, not SEC approval; effectiveness is a separate event. Automated request tested 2026-12-23 returned HTTP 403; retained for manual filing review until a compliant SEC contact/User-Agent pathway is configured."
   },
   {
     "id": "us_sec_foreign_ipo_f1",
@@ -28,14 +28,14 @@
     "official_home_url": "https://www.sec.gov/",
     "approval_info_url": "https://www.sec.gov/about/rss-feeds",
     "source_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=F-1&company=&dateb=&owner=include&count=40&output=atom",
-    "adapter": "rss",
-    "enabled": true,
+    "adapter": "manual_review",
+    "enabled": false,
     "allowed_domains": [
       "sec.gov",
       "www.sec.gov",
       "data.sec.gov"
     ],
-    "description": "Form-filtered EDGAR Atom feed for foreign private issuer registration statements. Filing is a public-offering milestone, not effectiveness or an endorsement."
+    "description": "Form-filtered EDGAR Atom feed for foreign private issuer registration statements. Filing is a public-offering milestone, not effectiveness or an endorsement. Automated request tested 2026-12-23 returned HTTP 403; retained for manual filing review until a compliant SEC contact/User-Agent pathway is configured."
   },
   {
     "id": "us_sec_s1_amendments",
@@ -47,14 +47,14 @@
     "official_home_url": "https://www.sec.gov/",
     "approval_info_url": "https://www.sec.gov/about/rss-feeds",
     "source_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=S-1%2FA&company=&dateb=&owner=include&count=40&output=atom",
-    "adapter": "rss",
-    "enabled": true,
+    "adapter": "manual_review",
+    "enabled": false,
     "allowed_domains": [
       "sec.gov",
       "www.sec.gov",
       "data.sec.gov"
     ],
-    "description": "Form-filtered EDGAR Atom feed for amendments to domestic IPO registration statements. Changes to disclosures, risk factors and offering terms are analysed as filing milestones."
+    "description": "Form-filtered EDGAR Atom feed for amendments to domestic IPO registration statements. Changes to disclosures, risk factors and offering terms are analysed as filing milestones. Automated request tested 2026-12-23 returned HTTP 403; retained for manual filing review until a compliant SEC contact/User-Agent pathway is configured."
   },
   {
     "id": "us_sec_effectiveness_notices",
@@ -66,14 +66,14 @@
     "official_home_url": "https://www.sec.gov/",
     "approval_info_url": "https://www.sec.gov/resources-small-businesses/going-public",
     "source_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=EFFECT&company=&dateb=&owner=include&count=40&output=atom",
-    "adapter": "rss",
-    "enabled": true,
+    "adapter": "manual_review",
+    "enabled": false,
     "allowed_domains": [
       "sec.gov",
       "www.sec.gov",
       "data.sec.gov"
     ],
-    "description": "Form-filtered EDGAR Atom feed for registration statement effectiveness notices. Effectiveness is the milestone that permits the registered securities to be sold; it is not a judgment on investment merit."
+    "description": "Form-filtered EDGAR Atom feed for registration statement effectiveness notices. Effectiveness is the milestone that permits the registered securities to be sold; it is not a judgment on investment merit. Automated request tested 2026-12-23 returned HTTP 403; retained for manual filing review until a compliant SEC contact/User-Agent pathway is configured."
   },
   {
     "id": "us_federal_register_fda",
