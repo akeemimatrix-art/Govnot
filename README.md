@@ -196,3 +196,13 @@ A separate SEC company-activity collector follows public tickers that GovSignal 
 To activate it, add a GitHub Actions secret named SEC_USER_AGENT with a descriptive app/company identification and a working contact email (for example, GovSignal Research contact@example.com). Do not put a fake email or use an unidentifiable generic user-agent. Until this is configured, the source registry remains manual-review and the collector exits without making SEC requests. The SEC collector runs every four hours, limits requests to 50 tracked issuers and 20 new filings per run, and uses a conservative request interval.
 
 This is activity monitoring, not a full prediction of undisclosed management intentions. SEC filings provide evidence of actions and disclosures already made, not a way to know confidential future plans.
+
+
+## Additional company activity feeds
+
+The company-activity workflow also queries two public official sources for the tracked public-company sponsors/recipients:
+
+- **ClinicalTrials.gov:** trial registrations and recent status updates, phases, sponsor, interventions, completion dates and posted results. Searches use the official Sponsor/Collaborator query area, and records are matched to the company name before being attributed to a ticker. ClinicalTrials.gov updates its data on weekdays, generally by around 9 a.m. Eastern, and provides a data timestamp.
+- **USAspending.gov:** recent federal contract and assistance awards to tracked recipients. Records include recipient, award amount, agency, award type, description and dates. Recipient names are checked against the tracked company before matching. USAspending's public API does not require authorization.
+
+These records help distinguish trial progress, new government business and funding changes from actual regulatory approvals. Trial registration does not mean the trial succeeded; an announced government award is not the same as cash revenue already received. The collector is rate-limited and caps tracked issuers and per-source items each run.
