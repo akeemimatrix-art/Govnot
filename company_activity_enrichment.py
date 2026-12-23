@@ -285,6 +285,30 @@ def build_usaspending_article(company: dict[str, str], award: dict[str, Any]) ->
 
 def process_article(db: Any, client: genai.Client, article: Article, model: str, stats: dict[str, int]) -> bool:
     digest = content_hash(article)
+    def enforce_activity_semantics(analysis: dict[str, Any]) -> dict[str, Any]:
+        # These public records describe activity, not a regulator's product approval.
+        if article.source.get("id") == "us_clinicaltrials_company_activity":
+            analysis["event_type"] = "clinical_trial_status_change"
+            analysis["decision_status"] = "not_applicable"
+            analysis["catalyst_forecast_status"] = "unforecastable"
+            analysis["catalyst_probability_pct"] = 0
+            analysis["catalyst_probability_horizon_days"] = 0
+            analysis["catalyst_forecast_question"] = ""
+            analysis["catalyst_probability_rationale"] = (
+                "This is a clinical-trial registry status update. It does not establish that a trial succeeded or that a product was approved."
+            )
+        elif article.source.get("id") == "us_usaspending_company_awards":
+            analysis["event_type"] = "funding"
+            analysis["decision_status"] = "not_applicable"
+            analysis["catalyst_forecast_status"] = "unforecastable"
+            analysis["catalyst_probability_pct"] = 0
+            analysis["catalyst_probability_horizon_days"] = 0
+            analysis["catalyst_forecast_question"] = ""
+            analysis["catalyst_probability_rationale"] = (
+                "This is a government contract/award record. It is not a product approval; financial impact depends on award value, margins, delivery and whether obligations are funded."
+            )
+        return analysis
+
     existing = db.table("intelligence_items").select(
         "id,analysis_status,content_hash,raw_metadata"
     ).eq("canonical_url", article.url).limit(1).execute()
@@ -296,7 +320,7 @@ def process_article(db: Any, client: genai.Client, article: Article, model: str,
         base["analysis_error"] = None
         db.table("intelligence_items").update(base).eq("canonical_url", article.url).execute()
         try:
-            analysis = analyse_article(article, client, model)
+            analysis = enforce_activity_semantics(analyse_article(article, client, model))
             complete_pending_article(db, article, analysis, digest)
             stats["updated"] += 1
             return True
@@ -310,7 +334,7 @@ def process_article(db: Any, client: genai.Client, article: Article, model: str,
             return False
 
     try:
-        analysis = analyse_article(article, client, model)
+        analysis = enforce_activity_semantics(analyse_article(article, client, model))
     except Exception as exc:
         if insert_pending_article(db, article, digest, str(exc)):
             stats["inserted"] += 1
@@ -367,6 +391,8 @@ def collect_usaspending(session: requests.Session, company: dict[str, str], cuto
             "Description",
             "Start Date",
             "End Date",
+            "Last Modified Date",
+            "Base Obligation Date",
             "generated_internal_id",
         ],
         "limit": 10,
