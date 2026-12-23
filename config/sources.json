@@ -513,7 +513,7 @@
       "tga.gov.au",
       "www.tga.gov.au"
     ],
-    "description": "Official TGA RSS feed for regulatory decision notices. AI analysis distinguishes approvals, refusals, consultations, and routine notices."
+    "description": "TGA's official RSS feed for regulatory decision notices. AI analysis separates approvals and refusals from consultations and routine notices."
   },
   {
     "id": "au_tga_market_actions",
