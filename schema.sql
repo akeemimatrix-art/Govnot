@@ -414,3 +414,19 @@ alter table public.catalyst_forecasts
  add column if not exists event_type text,
  add column if not exists decision_status text,
  add column if not exists impact_score smallint;
+
+-- Event-forecast analysis state for forecast cards.
+alter table public.catalyst_forecasts
+ add column if not exists catalyst_event_status text not null default 'pending'
+ check (catalyst_event_status in ('pending','forecastable','resolved','unforecastable'));
+
+update public.catalyst_forecasts f
+set catalyst_event_status = coalesce(i.catalyst_forecast_status,'pending'),
+    catalyst_question = coalesce(i.catalyst_forecast_question,f.catalyst_question),
+    catalyst_probability_pct = case when i.catalyst_forecast_status='forecastable' then i.catalyst_probability_pct else null end,
+    catalyst_probability_horizon_days = case when i.catalyst_forecast_status='forecastable' then i.catalyst_probability_horizon_days else null end,
+    catalyst_probability_confidence_pct = case when i.catalyst_forecast_status='forecastable' then i.catalyst_probability_confidence_pct else null end,
+    catalyst_probability_rationale = coalesce(i.catalyst_probability_rationale,f.catalyst_probability_rationale),
+    catalyst_probability_drivers = coalesce(i.catalyst_probability_drivers,f.catalyst_probability_drivers)
+from public.intelligence_items i
+where f.intelligence_item_id=i.id;
