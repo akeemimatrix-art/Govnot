@@ -57,7 +57,7 @@ Do not paste service-role keys, Gemini keys, Telegram tokens, or ntfy topic name
 
 In Supabase, open **SQL Editor**, paste the complete contents of [`supabase/schema.sql`](supabase/schema.sql), and run it. This creates the tables, indexes, source registry, and read-only policies.
 
-The dashboard only needs the Supabase publishable/anon key. The collector uses the service-role key and runs in GitHub Actions. Never expose the service-role key in browser code or public website environment variables.
+The public Supabase project URL is set directly in the collector workflow. The collector needs the private service-role key and runs in GitHub Actions. Never expose the service-role key in browser code or public website environment variables.
 
 ## 3. Configure GitHub Actions secrets
 
@@ -65,7 +65,6 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions 
 
 | Secret | Required | Purpose |
 |---|---:|---|
-| `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Collector database write access |
 | `GEMINI_API_KEY` | Yes | Gemini AI analysis |
 | `GEMINI_MODEL` | No | Defaults to `gemini-3.8-flash`; set to a model available to your AI Studio project |
