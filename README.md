@@ -172,3 +172,18 @@ Each analysed publication is enriched with a structured stock_implications list.
 Cards and ntfy/Telegram alerts show stocks in focus, how the event could affect business expectations, and evidence-linked market-move drivers. A positive/negative label describes potential fundamental exposure, not a forecast of the share-price reaction or a buy/sell instruction.
 
 The database includes market_analysis_status so existing complete intelligence items can be re-analysed for stock implications. The collector will revisit complete records whose market analysis is still pending when they remain present in the enabled source feeds. Historical items no longer returned by those feeds may need a separate backfill process.
+
+
+## Catalyst Forecasts, Polymarket and performance tracking
+
+The forecast engine runs every four hours. It uses Polymarket's public Gamma/CLOB market data to look for **event-matched** prediction markets. It stores market probability, liquidity, volume, best bid/ask and observation time. A market that only mentions the same company but asks a different question is not used as a probability comparison.
+
+AI catalyst probabilities are separate from share-price probabilities. The former estimates whether a still-unresolved, measurable event occurs within a stated horizon. The latter is calculated from historical price returns and, when configured, an options-implied lognormal model. Options-implied probabilities are risk-neutral approximations, not guaranteed real-world outcome frequencies. Every forecast preserves its reference price and timestamp and is evaluated at 1, 7, 30 and 90 days. Price forecasts are later scored with Brier scores and realised returns.
+
+### Market-price data and licensing
+
+The Alpaca adapter is optional. Add ALPACA_API_KEY and ALPACA_API_SECRET as GitHub Actions secrets to connect a supported account. Optional ALPACA_STOCK_FEED defaults to iex; ALPACA_OPTIONS_FEED defaults to indicative. Indicative option quotes are derived and may be delayed or modified; they are not OPRA consolidated executable quotes.
+
+**Do not set MARKET_DATA_PUBLIC_DISPLAY_LICENSED=true until the provider has explicitly confirmed that the selected plan and exchange agreements permit display/redistribution to GovSignal website and app users.** Otherwise, the engine deliberately does not publish stock/options quotes or price-derived forecasts. Individual-use subscriptions do not automatically confer redistribution rights. The dashboard then shows an awaiting-price-feed status rather than fabricated prices.
+
+Personal $1–$100 paper allocations are stored in the browser on that device; they do not move money or place orders. The default simulation amount is $50. Live order execution, user accounts, broker onboarding and regulatory approvals are separate future work.
