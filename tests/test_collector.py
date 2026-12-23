@@ -5,12 +5,19 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from collector import AI_SCHEMA, clean_stock_implications, get_max_new_items_per_source, is_transient_ai_error
+from collector import AI_SCHEMA, clean_stock_implications, get_max_new_items_per_source, is_new_alert_candidate, is_transient_ai_error
 
 from govsignal_utils import allowed_url, clean_list, is_recent, parse_datetime
 
 
 class CollectorUtilityTests(unittest.TestCase):
+
+    def test_historical_reanalysis_does_not_trigger_new_push_alerts(self):
+        self.assertTrue(is_new_alert_candidate(None))
+        self.assertTrue(is_new_alert_candidate({"analysis_status":"pending","notification_sent_at":None}))
+        self.assertFalse(is_new_alert_candidate({"analysis_status":"complete","notification_sent_at":None}))
+        self.assertFalse(is_new_alert_candidate({"analysis_status":"pending","notification_sent_at":"2026-12-23T10:00:00Z"}))
+
     def test_transient_gemini_errors_are_retryable(self):
         class ApiError(Exception):
             code = 503
