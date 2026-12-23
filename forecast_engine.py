@@ -199,7 +199,7 @@ def parse_poly_market(raw: dict[str, Any]) -> dict[str, Any] | None:
 
 def company_name_aliases(name: str) -> list[str]:
     value = re.sub(
-        r"\\b(incorporated|inc|corporation|corp|company|co|limited|ltd|plc|ag|sa|nv|holdings|holding|group|technologies|technology)\\b",
+        r"\b(incorporated|inc|corporation|corp|company|co|limited|ltd|plc|ag|sa|nv|holdings|holding|group|technologies|technology)\b",
         " ",
         str(name or "").lower(),
     )
