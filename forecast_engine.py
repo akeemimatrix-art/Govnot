@@ -199,17 +199,17 @@ def parse_poly_market(raw: dict[str, Any]) -> dict[str, Any] | None:
 
 def company_name_aliases(name: str) -> list[str]:
     value = re.sub(
-        r"\b(incorporated|inc|corporation|corp|company|co|limited|ltd|plc|ag|sa|nv|holdings|holding|group|technologies|technology)\b",
+        r"\b(incorporated|inc|corporation|corp|company|co|limited|ltd|llc|lp|plc|ag|sa|nv|holdings|holding|group|technologies|technology)\b",
         " ",
         str(name or "").lower(),
     )
     value = re.sub(r"[^a-z0-9 ]+", " ", value)
     words = [x for x in value.split() if x]
-    # Keep multiword legal names together; matching a stray word like "scientific"
-    # or "healthcare" would create false company links.
+    # Keep multiword issuers intact. Never match a single surname/sector word
+    # (e.g. "Edwards") to an unrelated person or sports market.
     if len(words) >= 2:
-        return [" ".join(words[:2]), " ".join(words)]
-    return [words[0]] if words and len(words[0]) >= 4 else []
+        return list(dict.fromkeys([" ".join(words[:2]), " ".join(words)]))
+    return [words[0]] if words and len(words[0]) >= 5 else []
 
 
 def market_matches_companies(market: dict[str, Any], company_index: dict[str, dict[str, Any]], ticker_to_items: dict[str, set[str]]) -> dict[str, Any]:
