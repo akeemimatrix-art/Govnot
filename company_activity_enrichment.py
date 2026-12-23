@@ -67,7 +67,10 @@ def get_json(session: requests.Session, url: str, params: dict[str, Any] | None 
 
 def post_json(session: requests.Session, url: str, payload: dict[str, Any]) -> dict[str, Any]:
     response = session.post(url, json=payload, timeout=(10, 35))
-    response.raise_for_status()
+    if response.status_code >= 400:
+        raise RuntimeError(
+            f"USAspending returned HTTP {response.status_code}: {response.text[:1800]}"
+        )
     data = response.json()
     if not isinstance(data, dict):
         raise ValueError(f"Unexpected JSON from {url}")
