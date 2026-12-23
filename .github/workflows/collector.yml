@@ -47,5 +47,5 @@ jobs:
           OPENFDA_API_KEY: ${{ secrets.OPENFDA_API_KEY }}
           MAX_AGE_DAYS: '14'
           MAX_NEW_ITEMS_PER_SOURCE: '5'
-          ALERT_IMPACT_THRESHOLD: '8'
+          ALERT_IMPACT_THRESHOLD: '7'
         run: python collector.py
