@@ -300,7 +300,7 @@ def process_article(db: Any, client: genai.Client, article: Article, model: str,
         elif article.source.get("id") == "us_usaspending_company_awards":
             analysis["event_type"] = "funding"
             analysis["decision_status"] = "not_applicable"
-            analysis["catalyst_forecast_status"] = "unforecastable"
+            analysis["catalyst_forecast_status"] = "resolved"
             analysis["catalyst_probability_pct"] = 0
             analysis["catalyst_probability_horizon_days"] = 0
             analysis["catalyst_forecast_question"] = ""
@@ -310,11 +310,16 @@ def process_article(db: Any, client: genai.Client, article: Article, model: str,
         return analysis
 
     existing = db.table("intelligence_items").select(
-        "id,analysis_status,content_hash,raw_metadata"
+        "id,analysis_status,content_hash,raw_metadata,market_analysis_status,catalyst_forecast_status"
     ).eq("canonical_url", article.url).limit(1).execute()
     if existing.data:
         row = existing.data[0]
-        if row.get("content_hash") == digest and row.get("analysis_status") == "complete":
+        if (
+            row.get("content_hash") == digest
+            and row.get("analysis_status") == "complete"
+            and row.get("market_analysis_status") == "complete"
+            and row.get("catalyst_forecast_status") in {"forecastable", "resolved", "unforecastable"}
+        ):
             return False
         base = article_base_row(article, digest)
         base["analysis_error"] = None
