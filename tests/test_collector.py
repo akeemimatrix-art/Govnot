@@ -104,6 +104,15 @@ class CollectorUtilityTests(unittest.TestCase):
             self.assertIn(event_type, event_types)
 
 
+
+    def test_analysis_schema_includes_stock_implications_and_market_drivers(self):
+        required = set(AI_SCHEMA["required"])
+        self.assertIn("stock_implications", required)
+        self.assertIn("market_impact_summary", required)
+        self.assertIn("market_move_drivers", required)
+        stock_fields = set(AI_SCHEMA["properties"]["stock_implications"]["items"]["required"])
+        self.assertTrue({"company", "ticker", "exchange", "relationship", "direction", "mechanism", "evidence_basis"}.issubset(stock_fields))
+
     def test_stock_implications_require_confident_public_ticker_mapping(self):
         rows = clean_stock_implications([
             {
