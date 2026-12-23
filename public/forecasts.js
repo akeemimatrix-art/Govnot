@@ -118,17 +118,19 @@
     const values = f.forecast_return_probabilities || {};
     const rows = ['1d','7d','30d','90d'].filter(h => values[h]);
     if(!rows.length) return '<div class="market-pending">Stock-return probabilities are waiting for an approved public price feed and sufficient history.</div>';
+    const sampleCounts = f.historical_sample_count || {};
     const cells = rows.map(h => {
       const x = values[h] || {};
       const down = x.down_4pct;
       return '<tr><td>' + h + '</td>'
         + '<td>' + pct(x.up_1pct) + '</td><td>' + pct(x.up_2pct) + '</td>'
-        + '<td>' + pct(x.up_4pct) + '</td><td class="negative">' + pct(down) + '</td></tr>';
+        + '<td>' + pct(x.up_4pct) + '</td><td class="negative">' + pct(down) + '</td>'
+        + '<td>' + safe(sampleCounts[h] ?? '—') + '</td></tr>';
     }).join('');
     const method = values.method === 'options_implied_lognormal'
       ? 'Options-implied lognormal approximation (risk-neutral, not a real-world probability).'
       : 'Recent historical drift and volatility model. This is a baseline estimate, not a calibrated catalyst forecast.';
-    return '<div class="return-table-wrap"><table class="return-table"><thead><tr><th>Horizon</th><th>P(+1%)</th><th>P(+2%)</th><th>P(+4%)</th><th>P(−4%)</th></tr></thead><tbody>' + cells + '</tbody></table></div>'
+    return '<div class="return-table-wrap"><table class="return-table"><thead><tr><th>Horizon</th><th>P(+1%)</th><th>P(+2%)</th><th>P(+4%)</th><th>P(−4%)</th><th>Sample n</th></tr></thead><tbody>' + cells + '</tbody></table></div>'
       + '<p class="probability-method">' + safe(method) + '</p>';
   }
   function priceChecks(f) {
