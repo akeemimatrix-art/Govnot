@@ -208,7 +208,181 @@
     const trackDisabled = !baseline || status === 'awaiting_price_data';
     const checks = priceChecks(f);
     return '<article class="forecast-card" data-forecast-card="' + safe(f.id) + '">'
-      + '<div class="forecast-card-head"><div class="forecast-company"><strong>' + safe(f.company) + '</strong><div class="forecast-symbol">$' + safe(f.ticker) + (f.exchange ? ' · ' + safe(f.exchange) : '') + '</div><div class="forecast-meta">' + safe(f.relationship || 'Listed company') + ' · ' + safe(when(f.forecast_as_of)) + '</div></div><span class="forecast-state ' + safe(status) + '">' + safe(stateLabel) + '</span></div>'
+      + '<div class="forecast-card-head"><div class="forecast-company"><strong>' + safe(f.company) + '</strong><div class="forecast-symbol">
+      + event + consensus
+      + '<div class="quote-row"><span class="quote-price">' + money(displayPrice) + '</span><span>Reference price</span><span class="quote-source">' + safe(dataFeed || 'No price feed') + '</span><span class="forecast-meta">' + safe(quoteTime ? when(quoteTime) : 'No quote timestamp') + '</span>'
+      + (currentPrice !== null && baseline !== null ? '<span class="quote-source">Since forecast ' + (currentPrice>=baseline?'+':'') + pct((currentPrice/baseline-1)*100) + '</span>' : '') + '</div>'
+      + forecastTable(f)
+      + optionsHtml(f)
+      + checks
+      + '<div class="paper-simulator"><div class="paper-simulator-head"><strong>HYPOTHETICAL SHARE ALLOCATION</strong><span class="paper-amount" data-paper-label>' + money(allocation,0) + '</span></div>'
+      + '<input class="paper-slider" type="range" min="1" max="100" step="1" value="50" data-paper-slider aria-label="Paper allocation between one and one hundred US dollars">'
+      + '<div class="paper-slider-labels"><span>$1</span><span>$100</span></div>'
+      + '<div class="paper-scenarios"><div class="paper-scenario"><small>+1%</small><strong data-gain="1">' + paperScenario(allocation,1) + '</strong></div>'
+      + '<div class="paper-scenario"><small>+2%</small><strong data-gain="2">' + paperScenario(allocation,2) + '</strong></div>'
+      + '<div class="paper-scenario"><small>+4%</small><strong data-gain="4">' + paperScenario(allocation,4) + '</strong></div>'
+      + '<div class="paper-scenario loss"><small>−4%</small><strong data-gain="-4">' + paperScenario(allocation,-4) + '</strong></div></div>'
+      + '<p class="paper-simulator-foot">' + (shares !== null ? 'At the saved reference price, $50 represents about ' + shares.toFixed(4) + ' fractional shares. ' : 'A reference share price is required to calculate fractional shares. ') + 'Illustrative gross P/L before fees, taxes and FX; this is not an order or a buy recommendation.</p>'
+      + '<button class="track-button" data-track-shares="' + safe(f.id) + '" ' + (trackDisabled ? 'disabled' : '') + '>Track paper shares</button>'
+      + '</div><div class="forecast-meta">Official catalyst: <a class="forecast-source-link" href="' + safe(f.canonical_url || '#') + '" target="_blank" rel="noopener">Open original publication ↗</a></div>'
+      + '</article>';
+  }
+  function trackOption(details) {
+    const f = state.forecasts.find(x => x.id === details.forecastId);
+    if(!f || !details.contract || !Number.isFinite(details.midpoint) || details.midpoint <= 0) return;
+    const contractCost = details.midpoint * 100;
+    const contracts = Math.floor(details.budget / contractCost);
+    if(contracts < 1) return;
+    if(state.paper.some(p => p.kind === 'option' && p.contract_symbol === details.contract)) return;
+    const amountPaid = contracts * contractCost;
+    state.paper.push({
+      forecast_id: details.forecastId,
+      company: f.company,
+      ticker: f.ticker,
+      kind: 'option',
+      contract_symbol: details.contract,
+      option_type: details.optionType,
+      expiration: details.expiration,
+      contracts,
+      amount: amountPaid,
+      amount_paid: amountPaid,
+      entry_price: details.midpoint,
+      entry_at: f.forecast_as_of,
+      added_at: new Date().toISOString()
+    });
+    savePaper();
+    renderPaperPortfolio();
+    render();
+  }
+  function renderPaperPortfolio() {
+    const host = $('paperPortfolio');
+    host.innerHTML = state.paper.map((p,index) => {
+      const current = p.kind === 'option'
+        ? state.optionPrices.get(p.contract_symbol)
+        : state.prices.get(p.ticker);
+      const mark = p.kind === 'option' ? num(current?.midpoint) : num(current?.price);
+      let pnl = null, value = null;
+      if(p.kind === 'option' && mark !== null) {
+        value = mark * 100 * Number(p.contracts || 1);
+        pnl = value - Number(p.amount_paid || p.amount || 0);
+      } else if(p.kind === 'shares' && mark !== null) {
+        value = mark * Number(p.quantity || 0);
+        pnl = value - Number(p.amount || 0);
+      }
+      const pnlText = pnl === null ? 'Waiting for quote' : (pnl >= 0 ? '+' : '−') + money(Math.abs(pnl));
+      const returnText = pnl === null || !Number(p.amount) ? '' : ' · ' + pct(pnl/Number(p.amount)*100);
+      return '<div class="paper-position"><div><strong>' + safe(p.company) + ' · ' + safe(p.ticker) + '</strong>'
+        + '<small>' + safe(p.kind === 'option' ? p.contract_symbol : 'Shares') + ' · Paper amount ' + money(p.amount,0) + ' · Started ' + safe(when(p.entry_at))
+        + (mark !== null ? ' · Mark ' + money(mark) + ' · Value ' + money(value) : ' · Quote unavailable') + '</small>'
+        + '<button class="paper-remove" data-remove-paper="' + index + '">Remove paper position</button></div>'
+        + '<div class="paper-pnl ' + (pnl !== null && pnl < 0 ? 'loss' : '') + '">' + safe(pnlText) + '<small>' + safe(returnText) + '</small></div></div>';
+    }).join('');
+    $('paperEmpty').classList.toggle('hidden', state.paper.length > 0);
+  }
+  function render() {
+    calcStats();
+    const rows = selectedForecasts();
+    $('forecastList').innerHTML = rows.map(forecastCard).join('');
+    $('forecastEmpty').classList.toggle('hidden', rows.length > 0);
+    for(const card of document.querySelectorAll('[data-forecast-card]')) updatePaperScenario(card);
+    renderPaperPortfolio();
+  }
+  function updatePaperScenario(card) {
+    const slider = card.querySelector('[data-paper-slider]');
+    if(!slider) return;
+    const amount = Math.max(1,Math.min(100,Number(slider.value || 50)));
+    const label = card.querySelector('[data-paper-label]');
+    if(label) label.textContent = money(amount,0);
+    for(const move of [1,2,4,-4]) {
+      const node = card.querySelector('[data-gain="' + move + '"]');
+      if(node) {
+        const val = amount * move / 100;
+        node.textContent = (val >= 0 ? '+' : '−') + money(Math.abs(val));
+      }
+    }
+    const button = card.querySelector('[data-track-shares]');
+    if(button) button.dataset.amount = String(amount);
+    for(const optionButton of card.querySelectorAll('[data-track-option]')) {
+      const midpoint = Number(optionButton.dataset.midpoint || 0);
+      const required = midpoint * 100;
+      const contracts = required > 0 ? Math.floor(amount / required) : 0;
+      const alreadyTracked = state.paper.some(p => p.kind === 'option' && p.contract_symbol === optionButton.dataset.contract);
+      optionButton.disabled = contracts < 1 || alreadyTracked;
+      optionButton.textContent = alreadyTracked
+        ? 'Contract already tracked'
+        : contracts < 1
+          ? 'One contract costs ' + money(required,0) + ' — above budget'
+          : 'Track ' + contracts + ' contract' + (contracts === 1 ? '' : 's') + ' · ' + money(contracts*required,0);
+    }
+  }
+  function trackShares(forecastId, amount) {
+    const f = state.forecasts.find(x => x.id === forecastId);
+    if(!f || !num(f.baseline_price)) return;
+    const exists = state.paper.some(p => p.forecast_id === forecastId && p.kind === 'shares');
+    if(exists) return;
+    state.paper.push({
+      forecast_id: forecastId,
+      company: f.company,
+      ticker: f.ticker,
+      kind: 'shares',
+      amount,
+      quantity: amount / Number(f.baseline_price),
+      entry_price: Number(f.baseline_price),
+      entry_at: f.baseline_price_at || f.forecast_as_of,
+      added_at: new Date().toISOString()
+    });
+    savePaper();
+    renderPaperPortfolio();
+  }
+  function attachEvents() {
+    document.querySelectorAll('.nav-item[data-tab]').forEach(btn => btn.addEventListener('click', () => {
+      $('forecastsView').classList.toggle('hidden', btn.dataset.tab !== 'forecast');
+      if(btn.dataset.tab === 'forecast') loadForecasts();
+    }));
+    $('forecastSearch').addEventListener('input',render);
+    $('forecastStatusFilter').addEventListener('change',render);
+    $('forecastSort').addEventListener('change',render);
+    $('forecastList').addEventListener('input',e => {
+      const slider = e.target.closest('[data-paper-slider]');
+      if(slider) updatePaperScenario(slider.closest('[data-forecast-card]'));
+    });
+    $('forecastList').addEventListener('click',e => {
+      const sharesButton = e.target.closest('[data-track-shares]');
+      if(sharesButton && !sharesButton.disabled) {
+        trackShares(sharesButton.dataset.trackShares,Number(sharesButton.dataset.amount || 50));
+        return;
+      }
+      const optionButton = e.target.closest('[data-track-option]');
+      if(optionButton && !optionButton.disabled) {
+        const card = optionButton.closest('[data-forecast-card]');
+        const amount = Number(card?.querySelector('[data-paper-slider]')?.value || 50);
+        trackOption({
+          forecastId: optionButton.dataset.trackOption,
+          contract: optionButton.dataset.contract,
+          optionType: optionButton.dataset.optionType,
+          expiration: optionButton.dataset.expiration,
+          midpoint: Number(optionButton.dataset.midpoint),
+          budget: amount
+        });
+      }
+    });
+    $('paperPortfolio').addEventListener('click',e => {
+      const button = e.target.closest('[data-remove-paper]');
+      if(!button) return;
+      state.paper.splice(Number(button.dataset.removePaper),1);
+      savePaper();
+      renderPaperPortfolio();
+    });
+  }
+  function init() {
+    if(!$('forecastsView')) return;
+    attachEvents();
+    if(document.querySelector('.nav-item[data-tab="forecast"].active')) loadForecasts();
+    else $('forecastsView').classList.add('hidden');
+  }
+  init();
+})();
+ + safe(f.ticker) + (f.exchange ? ' · ' + safe(f.exchange) : '') + '</div><div class="forecast-meta">' + safe(f.relationship || 'Listed company') + ' · ' + safe(f.sector || 'Sector unclassified') + ' · ' + safe(when(f.forecast_as_of)) + '</div><p class="forecast-meta">' + safe(f.intelligence_item_title || 'Regulatory/company activity catalyst') + '</p></div><span class="forecast-state ' + safe(status) + '">' + safe(stateLabel) + (f.impact_score ? ' · Impact ' + safe(f.impact_score) + '/10' : '') + '</span></div>'
       + event + consensus
       + '<div class="quote-row"><span class="quote-price">' + money(displayPrice) + '</span><span>Reference price</span><span class="quote-source">' + safe(dataFeed || 'No price feed') + '</span><span class="forecast-meta">' + safe(quoteTime ? when(quoteTime) : 'No quote timestamp') + '</span>'
       + (currentPrice !== null && baseline !== null ? '<span class="quote-source">Since forecast ' + (currentPrice>=baseline?'+':'') + pct((currentPrice/baseline-1)*100) + '</span>' : '') + '</div>'
