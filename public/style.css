@@ -161,3 +161,5 @@ h1{font-family:'DM Serif Display',Georgia,serif;font-size:clamp(43px,6.3vw,70px)
 .no-stock-match{font-size:11px;line-height:1.6;color:#6d6b60;margin:8px 0}
 .market-pending{font-size:10px;line-height:1.55;color:#8d632b;background:#fff7e9;border:1px solid #ead7b8;border-radius:8px;padding:9px 10px;margin:0 0 8px}
 .market-caveat{font-size:9px;line-height:1.55;color:#88877e;border-top:1px solid #e1e4dc;padding-top:9px;margin:10px 0 0}
+
+.ticker-qualifier{font-size:8px;color:#8c755d;line-height:1.25}
