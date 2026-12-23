@@ -162,8 +162,9 @@
     const list = $('watchlistList');
     list.innerHTML = state.watchlist.map((w,i) => '<div class="watch-item"><div class="watch-symbol">' + esc((w.ticker || w.name).slice(0,4).toUpperCase()) + '</div><div class="watch-info"><strong>' + esc(w.name) + '</strong><small>' + (w.ticker ? '$' + esc(w.ticker) + ' · ' : '') + 'Saved on this device</small></div><button class="remove-watch" data-remove-watch="' + i + '">Remove</button></div>').join('');
     const matches = state.items.filter(item => state.watchlist.some(w => {
-      const ts = array(item.tickers).map(x => String(x).toLowerCase());
-      const cs = array(item.companies).map(x => String(x).toLowerCase());
+      const stockRows = array(item.stock_implications);
+      const ts = [...array(item.tickers), ...stockRows.map(s => s.ticker)].filter(Boolean).map(x => String(x).toLowerCase());
+      const cs = [...array(item.companies), ...stockRows.map(s => s.company)].filter(Boolean).map(x => String(x).toLowerCase());
       return (w.ticker && ts.includes(w.ticker.toLowerCase())) || cs.some(x => x === w.name.toLowerCase() || x.includes(w.name.toLowerCase()) || w.name.toLowerCase().includes(x));
     })).sort((a,b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
     $('watchlistFeed').innerHTML = matches.map(card).join('');
