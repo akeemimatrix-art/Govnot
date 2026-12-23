@@ -178,8 +178,15 @@
       + '<p class="probability-method">One listed options contract typically represents 100 shares. Paper tracking uses whole contracts and the actual option premium; the saved quote is not a broker order.</p></div>';
   }
   function eventHtml(f) {
-    if(f.catalyst_probability_pct === null || f.catalyst_probability_pct === undefined || !f.catalyst_question) {
-      return '<div class="forecast-event"><div><small>EVENT PROBABILITY</small><p>No unresolved, measurable event was identified for a percentage forecast. The stock-impact assessment remains available in the Feed.</p></div><div class="probability-number">—</div></div>';
+    const status = f.catalyst_event_status || 'pending';
+    if(status === 'pending') {
+      return '<div class="forecast-event"><div><small>EVENT PROBABILITY · ANALYSIS PENDING</small><p>GovSignal has not yet completed a future-event probability assessment for this signal. Missing analysis is not a zero-percent probability.</p></div><div class="probability-number">Pending</div></div>';
+    }
+    if(status === 'resolved') {
+      return '<div class="forecast-event"><div><small>EVENT STATUS · ALREADY RESOLVED</small><p>' + safe(f.catalyst_question || 'The official publication describes an event that has already happened.') + '</p><div class="forecast-meta">This event is an observed regulatory milestone, not a future probability.</div></div><div class="probability-number">Done</div></div>';
+    }
+    if(status === 'unforecastable' || f.catalyst_probability_pct === null || f.catalyst_probability_pct === undefined || !f.catalyst_question) {
+      return '<div class="forecast-event"><div><small>EVENT PROBABILITY · NOT FORECASTABLE</small><p>' + safe(f.catalyst_probability_rationale || 'The official source does not support a specific measurable future event and time horizon.') + '</p></div><div class="probability-number">—</div></div>';
     }
     return '<div class="forecast-event"><div><small>AI CATALYST PROBABILITY · ' + safe(f.catalyst_probability_horizon_days || '—') + ' DAY HORIZON</small><p>' + safe(f.catalyst_question) + '</p><div class="forecast-meta">Confidence ' + pct(f.catalyst_probability_confidence_pct) + ' · ' + safe(forecastText(f.catalyst_probability_rationale)) + '</div></div><div><div class="probability-number">' + pct(f.catalyst_probability_pct) + '</div><div class="forecast-prob-confidence">MODEL ESTIMATE</div></div></div>';
   }
