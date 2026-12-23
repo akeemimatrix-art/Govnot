@@ -35,8 +35,6 @@ class CollectorUtilityTests(unittest.TestCase):
         by_id = {source["id"]: source for source in sources}
 
         expected_ids = {
-            "au_tga_regulatory_decision_notices",
-            "au_tga_market_actions",
             "ca_health_canada_drug_products",
             "ca_health_canada_health_product_recalls",
         }
@@ -48,6 +46,14 @@ class CollectorUtilityTests(unittest.TestCase):
             self.assertEqual(source["adapter"], "rss")
             self.assertTrue(source["source_url"].startswith("https://"))
             self.assertTrue(source["allowed_domains"])
+
+    def test_tga_feeds_remain_manual_review_after_access_failures(self):
+        config_path = Path(__file__).resolve().parents[1] / "config" / "sources.json"
+        sources = json.loads(config_path.read_text(encoding="utf-8"))
+        by_id = {source["id"]: source for source in sources}
+        for source_id in ("au_tga_regulatory_decision_notices", "au_tga_market_actions"):
+            self.assertFalse(by_id[source_id]["enabled"])
+            self.assertEqual(by_id[source_id]["adapter"], "manual_review")
 
     def test_cross_sector_approval_sources_are_registered_but_not_claimed_as_live(self):
         config_path = Path(__file__).resolve().parents[1] / "config" / "sources.json"
