@@ -318,3 +318,52 @@ grant select on public.market_price_snapshots to anon, authenticated;
 grant select on public.prediction_market_observations to anon, authenticated;
 grant select on public.catalyst_forecasts to anon, authenticated;
 grant select on public.forecast_price_checks to anon, authenticated;
+
+
+-- Options snapshots and extra forecast metadata.
+alter table public.catalyst_forecasts
+  add column if not exists options_context jsonb not null default '{}'::jsonb,
+  add column if not exists historical_sample_count jsonb not null default '{}'::jsonb,
+  add column if not exists market_data_quality text not null default 'unavailable';
+
+create table if not exists public.option_price_snapshots (
+  id uuid primary key default gen_random_uuid(),
+  underlying_symbol text not null,
+  contract_symbol text not null,
+  option_type text not null check (option_type in ('call','put')),
+  expiration date not null,
+  strike numeric(20,8) not null,
+  bid numeric(20,8),
+  ask numeric(20,8),
+  midpoint numeric(20,8),
+  last_price numeric(20,8),
+  implied_volatility_pct numeric(9,4),
+  delta numeric(12,8),
+  gamma numeric(12,8),
+  theta numeric(12,8),
+  vega numeric(12,8),
+  open_interest bigint,
+  volume bigint,
+  underlying_price numeric(20,8),
+  provider text not null,
+  feed text not null,
+  quote_timestamp timestamptz not null,
+  observed_at timestamptz not null default now(),
+  data_rights_scope text not null default 'internal_only'
+    check (data_rights_scope in ('internal_only','licensed_public_display','public_domain_or_open')),
+  raw_payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  unique(contract_symbol,provider,feed,quote_timestamp)
+);
+create index if not exists option_price_snapshots_underlying_time_idx
+  on public.option_price_snapshots(underlying_symbol, quote_timestamp desc);
+create index if not exists option_price_snapshots_contract_time_idx
+  on public.option_price_snapshots(contract_symbol, quote_timestamp desc);
+
+alter table public.option_price_snapshots enable row level security;
+drop policy if exists "Public read licensed option snapshots" on public.option_price_snapshots;
+create policy "Public read licensed option snapshots"
+  on public.option_price_snapshots for select to anon, authenticated
+  using (data_rights_scope in ('licensed_public_display','public_domain_or_open'));
+grant select on public.option_price_snapshots to anon, authenticated;
+select 'options schema ready' as status;
