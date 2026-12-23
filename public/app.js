@@ -86,7 +86,7 @@
       const hay = [item.title,item.summary,item.why_it_matters,item.country,item.agency,item.acronym,item.sector,item.product_type,
         ...array(item.assets_affected),...array(item.companies),...array(item.tickers)].join(' ').toLowerCase();
       return (!q || hay.includes(q)) && (!els.country.value || item.country === els.country.value) &&
-        (!els.sector.value || String(item.sector || '').toLowerCase() === els.sector.value.toLowerCase()) &&
+        (!els.sector.value || matchesCategory(item, els.sector.value)) &&
         (!els.event.value || item.event_type === els.event.value) && matchesQuick(item);
     });
     rows.sort((a,b) => els.sort.value === 'impact' ? Number(b.impact_score || 0) - Number(a.impact_score || 0) : new Date(b.published_at || 0) - new Date(a.published_at || 0));
